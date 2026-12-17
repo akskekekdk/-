@@ -55,10 +55,20 @@ function valid(g, W, H) {
   return count === outsideTotal;
 }
 
+// number of 2x2 groups of cells that no loop edge touches (big empty areas)
+function deadWindows(counts, W, H) {
+  let d = 0;
+  for (let r = 0; r + 2 <= H; r++)
+    for (let c = 0; c + 2 <= W; c++)
+      if (!counts[r * W + c] && !counts[r * W + c + 1] && !counts[(r + 1) * W + c] && !counts[(r + 1) * W + c + 1]) d++;
+  return d;
+}
+
 export function generate(size = 10, withSolution = false) {
   size = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Number(size) | 0 || 10));
   const W = size, H = size;
-  for (let attempt = 0; attempt < 50; attempt++) {
+  let best = null;
+  for (let attempt = 0; attempt < 60; attempt++) {
     const g = new Uint8Array(W * H);
     g[randInt(H) * W + randInt(W)] = 1;
     const target = Math.floor(W * H * (0.5 + Math.random() * 0.1));
@@ -88,26 +98,40 @@ export function generate(size = 10, withSolution = false) {
     const counts = [];
     for (let r = 0; r < H; r++)
       for (let c = 0; c < W; c++) counts.push(cellEdges(W, H, r, c).filter((e) => sol.has(e)).length);
-    // 0 clues are rare; others shown ~55%
-    const clues = counts.map((n) => (Math.random() < (n === 0 ? 0.15 : 0.55) ? n : -1));
-    // spread: no 3x3 window may be completely without a clue
-    for (let r0 = 0; r0 + 3 <= H; r0++)
-      for (let c0 = 0; c0 + 3 <= W; c0++) {
+    const dead = deadWindows(counts, W, H);
+    if (!best || dead < best.dead) best = { sol, counts, dead };
+    if (dead === 0) break;
+  }
+  if (!best) throw new Error("generation failed");
+  {
+    const { sol, counts } = best;
+    // Evenly spread clues: every 2x2 block of cells shows 1-3 clues (avg ~45% of cells).
+    // 0-clues are allowed but down-weighted.
+    const clues = new Array(W * H).fill(-1);
+    for (let r0 = 0; r0 < H; r0 += 2)
+      for (let c0 = 0; c0 < W; c0 += 2) {
         const cells = [];
-        let any = false;
-        for (let r = r0; r < r0 + 3; r++)
-          for (let c = c0; c < c0 + 3; c++) { const i = r * W + c; if (clues[i] >= 0) any = true; cells.push(i); }
-        if (any) continue;
-        const nz = cells.filter((i) => counts[i] > 0);
-        const pool = nz.length ? nz : cells;
-        const i = pool[randInt(pool.length)];
-        clues[i] = counts[i];
+        for (let r = r0; r < Math.min(r0 + 2, H); r++)
+          for (let c = c0; c < Math.min(c0 + 2, W); c++) cells.push(r * W + c);
+        let k;
+        if (cells.length === 1) k = Math.random() < 0.5 ? 1 : 0;
+        else {
+          const x = Math.random();
+          k = x < 0.4 ? 1 : x < 0.85 ? 2 : 3;
+          k = Math.min(k, cells.length);
+        }
+        for (let n = 0; n < k; n++) {
+          const w = cells.map((i) => (counts[i] === 0 ? 0.3 : 1));
+          let t = Math.random() * w.reduce((a, b) => a + b, 0), j = 0;
+          while (j < w.length - 1 && t >= w[j]) { t -= w[j]; j++; }
+          const i = cells.splice(j, 1)[0];
+          clues[i] = counts[i];
+        }
       }
     const out = { w: W, h: H, clues };
     if (withSolution) out.solution = [...sol];
     return out;
   }
-  throw new Error("generation failed");
 }
 
 // edges: array of edge ids that are "on".
