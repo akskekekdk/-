@@ -152,7 +152,7 @@ $("#name").value = localStorage.getItem("slName") || "";
 let room = null, ws = null, st = null, puzzle = null, round = -1;
 let marks = {};            // edge -> 1 line, 2 x
 let undoStack = [];          // strokes: [[id, prev], ...]
-let tool = "pen", wasSolved = false, offset = 0, selSize = 10;
+let tool = "pen", wasSolved = false, offset = 0, selSize = 11;
 
 const q = new URLSearchParams(location.search).get("room");
 if (q) $("#code").value = q.toUpperCase();

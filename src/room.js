@@ -146,7 +146,7 @@ export class Room extends DurableObject {
 
   start(size) {
     size = Number(size) | 0;
-    if (size < MIN_SIZE || size > MAX_SIZE) size = 10;
+    if (size < MIN_SIZE || size > MAX_SIZE) size = 11;
     this.puzzle = generate(size);
     this.phase = "playing";
     this.round++;

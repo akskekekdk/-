@@ -64,7 +64,7 @@ function deadWindows(counts, W, H) {
   return d;
 }
 
-export function generate(size = 10, withSolution = false) {
+export function generate(size = 11, withSolution = false) {
   size = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Number(size) | 0 || 10));
   const W = size, H = size;
   let best = null;
