@@ -279,11 +279,14 @@ setInterval(() => {
 }, 250);
 resize();
 
-// Enter: toggle full-screen cover image (Enter / Esc / click to close)
+// Space: toggle full-screen cover image (Space / Esc / click to close). Ignored while typing in an input.
 const cover = $("#cover");
 addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { e.preventDefault(); cover.style.display = cover.style.display === "block" ? "none" : "block"; }
-  else if (e.key === "Escape") cover.style.display = "none";
+  if (e.key === " " || e.code === "Space") {
+    if (e.target.tagName === "INPUT" && cover.style.display !== "block") return;
+    e.preventDefault();
+    cover.style.display = cover.style.display === "block" ? "none" : "block";
+  } else if (e.key === "Escape") cover.style.display = "none";
 });
 cover.addEventListener("click", () => cover.style.display = "none");
 </script>
