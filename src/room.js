@@ -6,7 +6,7 @@ export const MAX_PLAYERS = 40;
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.players = new Map(); // id -> {id,name,pct,solvedAt,ws,joinedAt}
+    this.players = new Map(); // id -> {id,name,lines,solvedAt,ws,joinedAt}
     this.phase = "lobby";
     this.puzzle = null;
     this.startedAt = 0;
@@ -52,7 +52,7 @@ export class Room extends DurableObject {
           return;
         }
         if (existing?.ws && existing.ws !== server) { try { existing.ws.close(1000, "replaced"); } catch {} }
-        me = existing || { id, pct: 0, solvedAt: null, joinedAt: Date.now() };
+        me = existing || { id, lines: 0, solvedAt: null, joinedAt: Date.now() };
         me.name = name;
         me.ws = server;
         this.players.set(id, me);
@@ -68,7 +68,7 @@ export class Room extends DurableObject {
           break;
         case "progress":
           if (this.phase === "playing" && me.solvedAt == null) {
-            me.pct = Math.max(0, Math.min(99, Number(m.pct) | 0));
+            me.lines = Math.max(0, Math.min(1000, Number(m.lines) | 0));
             this.broadcast();
           }
           break;
@@ -76,7 +76,6 @@ export class Room extends DurableObject {
           if (this.phase !== "playing" || me.solvedAt != null || !Array.isArray(m.edges)) return;
           if (verify(this.puzzle, m.edges)) {
             me.solvedAt = Date.now() - this.startedAt;
-            me.pct = 100;
             this.broadcast();
           } else {
             if (!m.auto) server.send(JSON.stringify({ t: "wrong" }));
@@ -92,7 +91,7 @@ export class Room extends DurableObject {
       if (!me || me.ws !== server) return;
       me.ws = null;
       // drop offline players unless they're mid-round with progress
-      if (this.phase === "lobby" || me.solvedAt == null && me.pct === 0) this.players.delete(me.id);
+      if (this.phase === "lobby" || me.solvedAt == null && me.lines === 0) this.players.delete(me.id);
       if (this.hostId === me.id) {
         const next = [...this.players.values()].find((p) => p.ws);
         this.hostId = next ? next.id : null;
@@ -115,7 +114,7 @@ export class Room extends DurableObject {
     this.phase = "playing";
     this.round++;
     this.startedAt = Date.now();
-    for (const p of this.players.values()) { p.pct = 0; p.solvedAt = null; }
+    for (const p of this.players.values()) { p.lines = 0; p.solvedAt = null; }
     this.broadcast();
   }
 
@@ -123,7 +122,7 @@ export class Room extends DurableObject {
     this.publish();
     const players = [...this.players.values()]
       .sort((a, b) => a.joinedAt - b.joinedAt)
-      .map((p) => ({ id: p.id, name: p.name, pct: p.pct, solvedAt: p.solvedAt, online: !!p.ws }));
+      .map((p) => ({ id: p.id, name: p.name, lines: p.lines, solvedAt: p.solvedAt, online: !!p.ws }));
     const base = { t: "state", phase: this.phase, round: this.round, hostId: this.hostId,
       startedAt: this.startedAt, now: Date.now(), max: MAX_PLAYERS, players };
     if (this.phase === "playing") base.puzzle = this.puzzle;

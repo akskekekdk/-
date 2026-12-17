@@ -56,6 +56,7 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 .p .bar{position:absolute;left:0;top:0;bottom:0;background:#e8405a33;z-index:0}
 .p>*{position:relative;z-index:1}.p .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p.me{outline:1px solid var(--acc)}.p.off{opacity:.4}.p .t{color:#7be08f;font-weight:600;font-variant-numeric:tabular-nums}
+#ver{position:fixed;left:10px;bottom:6px;font-size:11px;color:#6b7184;pointer-events:none;z-index:5}
 #cover{display:none;position:fixed;inset:0;z-index:9999;background:#000;cursor:pointer}
 #cover img{width:100%;height:100%;object-fit:contain;display:block}
 @media(max-width:760px){#game{flex-direction:column}#side{width:100%;height:26vh;border-left:0;border-top:1px solid var(--line)}#top .brand small{display:none}}
@@ -99,6 +100,7 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
   </div>
   <div id="side"><h3 id="count">참가자</h3><div id="list"></div></div>
 </div>
+<div id="ver"></div>
 <div id="cover"><img src="/cover.png" alt=""></div>
 
 <script>
@@ -224,19 +226,19 @@ function onState(m) {
   const host = m.hostId === pid;
   $("#start").style.display = $("#chips").style.display = host ? "" : "none";
   $("#start").textContent = m.phase === "lobby" ? "게임 시작" : "새 문제";
-  if (m.phase === "playing" && m.round !== round) { round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; wasSolved = false; lastPct = -1; resize(); }
+  if (m.phase === "playing" && m.round !== round) { round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; wasSolved = false; lastLines = -1; resize(); }
   if (m.phase === "lobby") { puzzle = null; round = -1; }
   updateMode();
   const me = myself();
   if (me?.solvedAt != null && !wasSolved) { wasSolved = true; flash("🎉 정답! " + fmt(me.solvedAt)); }
   $("#tUndo").disabled = !undoStack.length || amSolved();
   $("#count").textContent = `참가자 ${m.players.filter((p) => p.online).length} / ${m.max}`;
-  const ranked = [...m.players].sort((a, b) => (a.solvedAt ?? 1e15) - (b.solvedAt ?? 1e15) || b.pct - a.pct);
+  const ranked = [...m.players].sort((a, b) => (a.solvedAt ?? 1e15) - (b.solvedAt ?? 1e15) || b.lines - a.lines);
   $("#list").innerHTML = "";
   ranked.forEach((p, i) => {
     const d = document.createElement("div");
     d.className = "p" + (p.id === pid ? " me" : "") + (p.online ? "" : " off");
-    d.innerHTML = `<div class="bar" style="width:${p.pct}%"></div><span>${p.solvedAt != null ? (i + 1) + "." : ""}</span><span class="n"></span><span class="t">${p.solvedAt != null ? fmt(p.solvedAt) : (m.phase === "playing" ? p.pct + "%" : "")}</span>`;
+    d.innerHTML = `<span>${p.solvedAt != null ? (i + 1) + "." : ""}</span><span class="n"></span><span class="t">${p.solvedAt != null ? fmt(p.solvedAt) : (m.phase === "playing" ? p.lines + "줄" : "")}</span>`;
     d.querySelector(".n").textContent = (p.id === m.hostId ? "👑 " : "") + p.name;
     $("#list").appendChild(d);
   });
@@ -363,13 +365,12 @@ function hit(x, y, tol) {
   return null;
 }
 
-let lastPct = -1;
+let lastLines = -1;
 function changed(checkSolve) {
   draw();
   $("#tUndo").disabled = !undoStack.length;
-  const { ok, total } = counts();
-  const pct = Math.min(99, total ? Math.floor((ok / total) * 100) : 0);
-  if (pct !== lastPct) { lastPct = pct; send({ t: "progress", pct }); }
+  const lines = Object.values(marks).filter((v) => v === 1).length;
+  if (lines !== lastLines) { lastLines = lines; send({ t: "progress", lines }); }
   if (checkSolve && isSolved()) send({ t: "submit", auto: true, edges: Object.entries(marks).filter(([, v]) => v === 1).map(([k]) => +k) });
 }
 
@@ -417,6 +418,10 @@ setInterval(() => {
   } else $("#timer").textContent = "0:00";
 }, 250);
 resize();
+
+fetch("/version.json", { cache: "no-store" }).then((r) => r.json()).then((v) => {
+  $("#ver").textContent = `${v.version} · ${v.date}` + (v.note ? ` · ${v.note}` : "");
+}).catch(() => {});
 
 // Space: toggle full-screen cover image (Space / Esc / click to close). Ignored while typing in an input.
 const cover = $("#cover");
