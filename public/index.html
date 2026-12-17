@@ -207,12 +207,13 @@ function setTool(t) {
 $("#tPen").onclick = () => setTool("pen");
 $("#tErase").onclick = () => setTool("erase");
 $("#tMark").onclick = () => setTool("mark");
-$("#tUndo").onclick = () => {
+function undo() {
   if (!puzzle || amSolved()) return;
   const stroke = undoStack.pop(); if (!stroke) return;
   for (let k = stroke.length - 1; k >= 0; k--) { const [id, prev] = stroke[k]; if (prev) marks[id] = prev; else delete marks[id]; }
   changed(false);
-};
+}
+$("#tUndo").onclick = undo;
 $("#tReset").onclick = () => {
   if (!puzzle || amSolved()) return;
   if (Object.keys(marks).length && !confirm("모든 선과 ✕ 표시를 지울까요?")) return;
@@ -432,6 +433,10 @@ fetch("/version.json", { cache: "no-store" }).then((r) => r.json()).then((v) => 
 // Space: toggle full-screen cover image (Space / Esc / click to close). Ignored while typing in an input.
 const cover = $("#cover");
 addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+    if (e.target.tagName === "INPUT" || $("#game").style.display === "none") return;
+    e.preventDefault(); undo(); return;
+  }
   if (e.key === " " || e.code === "Space") {
     if (e.target.tagName === "INPUT" && cover.style.display !== "block") return;
     e.preventDefault();
