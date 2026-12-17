@@ -2,7 +2,7 @@
 // Cells: W x H. Horizontal edge id = r*W + c (r:0..H, c:0..W-1).
 // Vertical edge id = (H+1)*W + r*(W+1) + c (r:0..H-1, c:0..W).
 
-export const MIN_SIZE = 7;
+export const MIN_SIZE = 2;
 export const MAX_SIZE = 15;
 
 export const hId = (W, r, c) => r * W + c;

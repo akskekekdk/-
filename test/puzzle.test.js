@@ -1,6 +1,6 @@
 import { generate, verify, cellEdges } from "../src/puzzle.js";
 import assert from "node:assert";
-for (let lv = 7; lv <= 15; lv++) for (let i = 0; i < 20; i++) {
+for (let lv = 2; lv <= 15; lv++) for (let i = 0; i < 20; i++) {
   const p = generate(lv, true);
   assert(verify(p, p.solution), "solution must verify");
   assert(p.clues.length === p.w * p.h);
