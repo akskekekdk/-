@@ -1,0 +1,11 @@
+{
+  "name": "slitherlink-party",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node test/puzzle.test.js"
+  },
+  "devDependencies": { "wrangler": "^4" }
+}
