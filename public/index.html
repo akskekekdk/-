@@ -91,7 +91,7 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
   <div class="row"><button id="create" class="acc" style="flex:1">방 만들기</button></div>
   <div class="row"><input id="code" placeholder="방 코드" maxlength="6" style="text-transform:uppercase"><button id="join">입장</button></div>
   <p id="homeMsg" class="sub" style="margin-top:12px;color:#ffb454"></p>
-  <div id="rooms"><h3>열린 방</h3><div id="roomList"><div class="empty">불러오는 중…</div></div></div>
+  <div id="rooms"><button id="find" style="width:100%">방 찾기</button><div id="roomList" style="margin-top:10px"></div></div>
 </div>
 
 <div id="game">
@@ -179,6 +179,7 @@ addEventListener("click", () => $("#sizeMenu").classList.remove("open"));
 // open-room list on the home screen
 async function loadRooms() {
   if ($("#home").style.display === "none") return;
+  $("#roomList").innerHTML = '<div class="empty">불러오는 중…</div>';
   try {
     const rooms = await (await fetch("/api/rooms", { cache: "no-store" })).json();
     const box = $("#roomList"); box.innerHTML = "";
@@ -197,9 +198,9 @@ async function loadRooms() {
       b.onclick = () => enter(r.code);
       box.appendChild(b);
     }
-  } catch {}
+  } catch { $("#roomList").innerHTML = '<div class="empty">방 목록을 불러오지 못했어요. 다시 눌러 주세요.</div>'; }
 }
-loadRooms(); setInterval(loadRooms, 3000);
+$("#find").onclick = async () => { await loadRooms(); $("#find").textContent = "방 찾기 ↻ 새로고침"; };
 
 function enter(code) {
   const name = $("#name").value.trim();
