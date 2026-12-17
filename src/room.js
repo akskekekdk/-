@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { generate, verify, SIZES } from "./puzzle.js";
+import { generate, verify, MIN_SIZE, MAX_SIZE } from "./puzzle.js";
 
 export const MAX_PLAYERS = 40;
 
@@ -46,7 +46,7 @@ export class Room extends DurableObject {
       switch (m.t) {
         case "start":
           if (me.id !== this.hostId) return;
-          this.start(m.level);
+          this.start(m.size);
           break;
         case "progress":
           if (this.phase === "playing" && me.solvedAt == null) {
@@ -61,7 +61,7 @@ export class Room extends DurableObject {
             me.pct = 100;
             this.broadcast();
           } else {
-            server.send(JSON.stringify({ t: "wrong" }));
+            if (!m.auto) server.send(JSON.stringify({ t: "wrong" }));
           }
           break;
         case "lobby":
@@ -90,9 +90,10 @@ export class Room extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  start(level) {
-    if (!(level in SIZES)) level = "normal";
-    this.puzzle = generate(level);
+  start(size) {
+    size = Number(size) | 0;
+    if (size < MIN_SIZE || size > MAX_SIZE) size = 10;
+    this.puzzle = generate(size);
     this.phase = "playing";
     this.round++;
     this.startedAt = Date.now();

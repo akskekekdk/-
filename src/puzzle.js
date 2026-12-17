@@ -2,11 +2,8 @@
 // Cells: W x H. Horizontal edge id = r*W + c (r:0..H, c:0..W-1).
 // Vertical edge id = (H+1)*W + r*(W+1) + c (r:0..H-1, c:0..W).
 
-export const SIZES = {
-  easy: { w: 6, h: 6, p: 0.75 },
-  normal: { w: 10, h: 10, p: 0.6 },
-  hard: { w: 15, h: 15, p: 0.5 },
-};
+export const MIN_SIZE = 7;
+export const MAX_SIZE = 15;
 
 export const hId = (W, r, c) => r * W + c;
 export const vId = (W, H, r, c) => (H + 1) * W + r * (W + 1) + c;
@@ -58,8 +55,9 @@ function valid(g, W, H) {
   return count === outsideTotal;
 }
 
-export function generate(level = "normal", withSolution = false) {
-  const { w: W, h: H, p } = SIZES[level] || SIZES.normal;
+export function generate(size = 10, withSolution = false) {
+  size = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Number(size) | 0 || 10));
+  const W = size, H = size;
   for (let attempt = 0; attempt < 50; attempt++) {
     const g = new Uint8Array(W * H);
     g[randInt(H) * W + randInt(W)] = 1;
@@ -88,9 +86,10 @@ export function generate(level = "normal", withSolution = false) {
     for (let r = 0; r < H; r++)
       for (let c = 0; c < W; c++) {
         const n = cellEdges(W, H, r, c).filter((e) => sol.has(e)).length;
-        clues.push(Math.random() < p ? n : -1);
+        // 0 clues are rare (they give away the most); others shown ~55%
+        clues.push(Math.random() < (n === 0 ? 0.12 : 0.55) ? n : -1);
       }
-    const out = { w: W, h: H, clues, level };
+    const out = { w: W, h: H, clues };
     if (withSolution) out.solution = [...sol];
     return out;
   }
