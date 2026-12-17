@@ -509,6 +509,20 @@ setInterval(() => {
     $("#timer").textContent = fmt(me?.solvedAt != null ? me.solvedAt : Date.now() + offset - st.startedAt);
   } else $("#timer").textContent = "0:00";
 }, 250);
+// ---- idle auto-disconnect: no input for 2 hours -> leave the room (saves server time) ----
+const IDLE_MS = 2 * 3600e3;
+let lastInput = Date.now();
+for (const ev of ["pointerdown", "pointermove", "keydown", "touchstart", "wheel"]) addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true });
+async function checkIdle() {
+  if (!room || !ws || Date.now() - lastInput < IDLE_MS) return;
+  const code = room, w = ws;
+  room = null; ws = null;               // stops the auto-reconnect
+  try { w.close(); } catch {}
+  if (await ask("2시간 동안 반응이 없어\n연결을 끊었어요.\n다시 들어갈까요?", "다시 접속")) { lastInput = Date.now(); enter(code); }
+  else $("#back").onclick();
+}
+setInterval(checkIdle, 30000);
+
 resize();
 
 // page refresh: go straight back into the room this tab was in
