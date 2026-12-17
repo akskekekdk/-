@@ -73,6 +73,11 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 .p>*{position:relative;z-index:1}.p .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p.me{outline:1px solid var(--acc)}.p.off{opacity:.4}.p .t{color:#7be08f;font-weight:600;font-variant-numeric:tabular-nums}
 #ver{position:fixed;left:10px;bottom:6px;font-size:11px;color:#6b7184;pointer-events:none;z-index:5;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dlg{display:none;position:fixed;inset:0;z-index:9000;background:#05060acc;align-items:center;justify-content:center;padding:16px}
+#dlg.open{display:flex}
+#dlg .box{width:min(86vw,300px);background:#161a26;border:1px solid var(--line);border-radius:14px;padding:20px 18px 16px;text-align:center;box-shadow:0 16px 50px #000b}
+#dlg p{margin:0 0 16px;font-size:15px;line-height:1.55;white-space:pre-line}
+#dlg .btns{display:flex;gap:8px}#dlg .btns button{flex:1}
 #cover{display:none;position:fixed;inset:0;z-index:9999;background:#000;cursor:pointer}
 #cover img{width:100%;height:100%;object-fit:contain;display:block}
 @media(max-width:760px){#game{flex-direction:column}#side{width:100%;height:26vh;border-left:0;border-top:1px solid var(--line)}#top .brand small{display:none}}
@@ -116,11 +121,27 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
   </div>
   <div id="side"><h3 id="count">참가자</h3><div id="list"></div></div>
 </div>
+<div id="dlg"><div class="box"><p id="dlgMsg"></p><div class="btns"><button id="dlgNo">취소</button><button id="dlgYes" class="acc">확인</button></div></div></div>
 <div id="ver"></div>
 <div id="cover"><img src="/cover.png" alt=""></div>
 
 <script>
 const $ = (s) => document.querySelector(s);
+// small in-page confirm window (instead of the browser's native dialog)
+function ask(msg, yes = "확인") {
+  return new Promise((res) => {
+    const dlg = $("#dlg"), Y = $("#dlgYes"), N = $("#dlgNo");
+    $("#dlgMsg").textContent = msg; Y.textContent = yes; dlg.classList.add("open"); Y.focus();
+    const done = (v) => { dlg.classList.remove("open"); Y.onclick = N.onclick = dlg.onclick = null; removeEventListener("keydown", key, true); res(v); };
+    const key = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); }
+      else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); done(true); }
+    };
+    addEventListener("keydown", key, true);
+    Y.onclick = () => done(true); N.onclick = () => done(false);
+    dlg.onclick = (e) => { if (e.target === dlg) done(false); };
+  });
+}
 const hId = (W, r, c) => r * W + c;
 const vId = (W, H, r, c) => (H + 1) * W + r * (W + 1) + c;
 const cellEdges = (W, H, r, c) => [hId(W, r, c), hId(W, r + 1, c), vId(W, H, r, c), vId(W, H, r, c + 1)];
@@ -219,9 +240,9 @@ function connect(name) {
 }
 const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 $("#copy").onclick = () => { navigator.clipboard?.writeText(location.href); flash("링크 복사됨!"); };
-$("#start").onclick = () => {
+$("#start").onclick = async () => {
   const busy = st?.phase === "playing" ? st.players.filter((p) => p.id !== pid && p.online && p.solvedAt == null).length : 0;
-  if (busy && !confirm(`아직 푸는 중인 사람이 ${busy}명 있어요.\n새 문제를 시작할까요?`)) return;
+  if (busy && !(await ask(`아직 푸는 중인 사람이 ${busy}명 있어요.\n새 문제를 시작할까요?`, "새 문제"))) return;
   send({ t: "start", size: selSize });
 };
 
@@ -241,9 +262,9 @@ function undo() {
   changed(false);
 }
 $("#tUndo").onclick = undo;
-$("#tReset").onclick = () => {
+$("#tReset").onclick = async () => {
   if (!puzzle || amSolved()) return;
-  if (Object.keys(marks).length && !confirm("모든 선과 ✕ 표시를 지울까요?")) return;
+  if (Object.keys(marks).length && !(await ask("모든 선과 ✕ 표시를\n지울까요?", "전체 지우기"))) return;
   marks = {}; undoStack.length = 0; changed(false);
 };
 let flashT;
@@ -502,6 +523,7 @@ fetch("/version.json", { cache: "no-store" }).then((r) => r.json()).then((v) => 
 // Space: toggle full-screen cover image (Space / Esc / click to close). Ignored while typing in an input.
 const cover = $("#cover");
 addEventListener("keydown", (e) => {
+  if ($("#dlg").classList.contains("open")) return;
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
     if (e.target.tagName === "INPUT" || $("#game").style.display === "none") return;
     e.preventDefault(); undo(); return;
