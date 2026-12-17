@@ -1,5 +1,6 @@
 import { Room } from "./room.js";
-export { Room };
+import { Lobby } from "./lobby.js";
+export { Room, Lobby };
 
 export default {
   async fetch(request, env) {
@@ -10,8 +11,14 @@ export default {
       }
       const code = (url.searchParams.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
       if (!code) return new Response("Missing room", { status: 400 });
+      const headers = new Headers(request.headers);
+      headers.set("x-room-code", code);
       const stub = env.ROOM.get(env.ROOM.idFromName(code));
-      return stub.fetch(request);
+      return stub.fetch(new Request(request, { headers }));
+    }
+    if (url.pathname === "/api/rooms") {
+      const lobby = env.LOBBY.get(env.LOBBY.idFromName("main"));
+      return lobby.fetch("https://lobby/list");
     }
     return new Response("Not found", { status: 404 });
   },

@@ -12,9 +12,27 @@ export class Room extends DurableObject {
     this.startedAt = 0;
     this.round = 0;
     this.hostId = null;
+    this.code = "";
+    this.lastPub = "";
+  }
+
+  publish() {
+    if (!this.code) return;
+    const online = [...this.players.values()].filter((p) => p.ws).length;
+    const body = JSON.stringify({
+      code: this.code, host: this.players.get(this.hostId)?.name || "", count: online,
+      max: MAX_PLAYERS, phase: this.phase, size: this.puzzle?.w || null,
+    });
+    if (body === this.lastPub) return;
+    this.lastPub = body;
+    try {
+      const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName("main"));
+      this.ctx.waitUntil(lobby.fetch("https://lobby/update", { method: "POST", body }).catch(() => {}));
+    } catch {}
   }
 
   async fetch(request) {
+    this.code = request.headers.get("x-room-code") || this.code;
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     server.accept();
@@ -102,6 +120,7 @@ export class Room extends DurableObject {
   }
 
   broadcast() {
+    this.publish();
     const players = [...this.players.values()]
       .sort((a, b) => a.joinedAt - b.joinedAt)
       .map((p) => ({ id: p.id, name: p.name, pct: p.pct, solvedAt: p.solvedAt, online: !!p.ws }));
