@@ -295,18 +295,26 @@ function isSolved() {
   return seen.size === adj.size;
 }
 
+let stripePat = null;
+function stripe() {
+  if (stripePat) return stripePat;
+  const c = document.createElement("canvas"); c.width = c.height = 8;
+  const x = c.getContext("2d");
+  x.fillStyle = "#e0243f"; x.fillRect(0, 0, 8, 8);
+  x.strokeStyle = "#ff9aa8"; x.lineWidth = 2.2;
+  x.beginPath(); x.moveTo(-2, 10); x.lineTo(10, -2); x.moveTo(-2, 2); x.lineTo(2, -2); x.moveTo(6, 10); x.lineTo(10, 6); x.stroke();
+  return (stripePat = ctx.createPattern(c, "repeat"));
+}
 function drawClue(k, x, y, st) {
   const t = String(k);
-  ctx.font = `800 ${Math.round(cell * 0.7)}px "Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif`;
-  if (st === 1) { ctx.fillStyle = "#c9c2b8"; ctx.fillText(t, x, y); return; }
-  ctx.fillStyle = st === 2 ? "#a3142b" : "#e5384f";
-  ctx.fillText(t, x, y);
-  // candy-stripe highlight
-  ctx.save();
-  ctx.setLineDash([cell * 0.06, cell * 0.075]);
-  ctx.strokeStyle = "#ffffffd0"; ctx.lineWidth = Math.max(1.2, cell * 0.045);
+  ctx.font = `800 ${Math.round(cell * 0.78)}px "Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif`;
+  ctx.lineJoin = "round";
+  if (st === 1) { ctx.fillStyle = "#cfc8be"; ctx.fillText(t, x, y); return; }
+  ctx.lineWidth = Math.max(1.5, cell * 0.06);
+  ctx.strokeStyle = st === 2 ? "#6d0a1a" : "#b3162d";
   ctx.strokeText(t, x, y);
-  ctx.restore();
+  ctx.fillStyle = st === 2 ? "#a3142b" : stripe();
+  ctx.fillText(t, x, y);
 }
 
 function draw() {

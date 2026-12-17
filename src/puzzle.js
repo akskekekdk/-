@@ -61,19 +61,22 @@ export function generate(size = 10, withSolution = false) {
   for (let attempt = 0; attempt < 50; attempt++) {
     const g = new Uint8Array(W * H);
     g[randInt(H) * W + randInt(W)] = 1;
-    const target = Math.floor(W * H * (0.45 + Math.random() * 0.15));
+    const target = Math.floor(W * H * (0.5 + Math.random() * 0.1));
     let size = 1, tries = 0;
-    while (size < target && tries < 4000) {
+    while (size < target && tries < 30000) {
       tries++;
       const i = randInt(W * H);
       if (g[i]) continue;
       const r = (i / W) | 0, c = i % W;
-      if (!(insideAt(g, W, H, r - 1, c) || insideAt(g, W, H, r + 1, c) ||
-            insideAt(g, W, H, r, c - 1) || insideAt(g, W, H, r, c + 1))) continue;
+      const nb = (insideAt(g, W, H, r - 1, c) ? 1 : 0) + (insideAt(g, W, H, r + 1, c) ? 1 : 0) +
+                 (insideAt(g, W, H, r, c - 1) ? 1 : 0) + (insideAt(g, W, H, r, c + 1) ? 1 : 0);
+      if (nb === 0) continue;
+      // prefer growing thin "tendrils" so the loop winds across the whole board
+      if (nb >= 2 && Math.random() > 0.1) continue;
       g[i] = 1;
       if (valid(g, W, H)) size++; else g[i] = 0;
     }
-    if (size < W * H * 0.35) continue;
+    if (size < W * H * 0.4) continue;
     // solution edges
     const sol = new Set();
     for (let r = 0; r <= H; r++)
@@ -82,12 +85,23 @@ export function generate(size = 10, withSolution = false) {
     for (let r = 0; r < H; r++)
       for (let c = 0; c <= W; c++)
         if (insideAt(g, W, H, r, c - 1) !== insideAt(g, W, H, r, c)) sol.add(vId(W, H, r, c));
-    const clues = [];
+    const counts = [];
     for (let r = 0; r < H; r++)
-      for (let c = 0; c < W; c++) {
-        const n = cellEdges(W, H, r, c).filter((e) => sol.has(e)).length;
-        // 0 clues are rare (they give away the most); others shown ~55%
-        clues.push(Math.random() < (n === 0 ? 0.12 : 0.55) ? n : -1);
+      for (let c = 0; c < W; c++) counts.push(cellEdges(W, H, r, c).filter((e) => sol.has(e)).length);
+    // 0 clues are rare; others shown ~55%
+    const clues = counts.map((n) => (Math.random() < (n === 0 ? 0.15 : 0.55) ? n : -1));
+    // spread: no 3x3 window may be completely without a clue
+    for (let r0 = 0; r0 + 3 <= H; r0++)
+      for (let c0 = 0; c0 + 3 <= W; c0++) {
+        const cells = [];
+        let any = false;
+        for (let r = r0; r < r0 + 3; r++)
+          for (let c = c0; c < c0 + 3; c++) { const i = r * W + c; if (clues[i] >= 0) any = true; cells.push(i); }
+        if (any) continue;
+        const nz = cells.filter((i) => counts[i] > 0);
+        const pool = nz.length ? nz : cells;
+        const i = pool[randInt(pool.length)];
+        clues[i] = counts[i];
       }
     const out = { w: W, h: H, clues };
     if (withSolution) out.solution = [...sol];
