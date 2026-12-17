@@ -297,26 +297,30 @@ function isSolved() {
   return seen.size === adj.size;
 }
 
-let stripePat = null;
-function stripe() {
-  if (stripePat) return stripePat;
-  const c = document.createElement("canvas"); c.width = c.height = 8;
-  const x = c.getContext("2d");
-  x.fillStyle = "#e0243f"; x.fillRect(0, 0, 8, 8);
-  x.strokeStyle = "#ff9aa8"; x.lineWidth = 2.2;
-  x.beginPath(); x.moveTo(-2, 10); x.lineTo(10, -2); x.moveTo(-2, 2); x.lineTo(2, -2); x.moveTo(6, 10); x.lineTo(10, 6); x.stroke();
-  return (stripePat = ctx.createPattern(c, "repeat"));
+// Clue digits (0-3) drawn as skeleton paths: thick red stroke + white dotted centre line.
+function cluePath(d, ox, oy, sx, sy) {
+  const X = (u) => ox + u * sx, Y = (v) => oy + v * sy;
+  ctx.beginPath();
+  if (d === 0) ctx.ellipse(X(.5), Y(.7), sx * .4, sy * .66, 0, 0, Math.PI * 2);
+  else if (d === 1) { ctx.moveTo(X(.22), Y(.3)); ctx.lineTo(X(.55), Y(.05)); ctx.lineTo(X(.55), Y(1.35)); }
+  else if (d === 2) {
+    ctx.moveTo(X(.1), Y(.38)); ctx.bezierCurveTo(X(.1), Y(-.12), X(.9), Y(-.12), X(.9), Y(.4));
+    ctx.bezierCurveTo(X(.9), Y(.78), X(.3), Y(.95), X(.1), Y(1.35)); ctx.lineTo(X(.92), Y(1.35));
+  } else {
+    ctx.moveTo(X(.1), Y(.2)); ctx.bezierCurveTo(X(.2), Y(-.1), X(.9), Y(-.1), X(.86), Y(.35));
+    ctx.bezierCurveTo(X(.82), Y(.62), X(.55), Y(.66), X(.4), Y(.66));
+    ctx.bezierCurveTo(X(.9), Y(.62), X(.98), Y(1.0), X(.86), Y(1.15));
+    ctx.bezierCurveTo(X(.74), Y(1.5), X(.2), Y(1.48), X(.08), Y(1.12));
+  }
 }
-function drawClue(k, x, y, st) {
-  const t = String(k);
-  ctx.font = `800 ${Math.round(cell * 0.78)}px "Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif`;
-  ctx.lineJoin = "round";
-  if (st === 1) { ctx.fillStyle = "#cfc8be"; ctx.fillText(t, x, y); return; }
-  ctx.lineWidth = Math.max(1.5, cell * 0.06);
-  ctx.strokeStyle = st === 2 ? "#6d0a1a" : "#b3162d";
-  ctx.strokeText(t, x, y);
-  ctx.fillStyle = st === 2 ? "#a3142b" : stripe();
-  ctx.fillText(t, x, y);
+function drawClue(d, px, py) {
+  const sx = cell * .42, sy = cell * .44, ox = px - sx * .5, oy = py - sy * .7;
+  ctx.save();
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  cluePath(d, ox, oy, sx, sy); ctx.strokeStyle = "#e5384f"; ctx.lineWidth = cell * .15; ctx.stroke();
+  cluePath(d, ox, oy, sx, sy); ctx.setLineDash([cell * .03, cell * .065]); ctx.lineCap = "butt";
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = cell * .045; ctx.stroke();
+  ctx.restore();
 }
 
 function draw() {
@@ -329,11 +333,9 @@ function draw() {
   }
   const { w: W, h: H, clues } = puzzle;
   const solved = amSolved();
-  const { state } = counts();
-  ctx.textAlign = "center"; ctx.textBaseline = "middle";
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
     const k = clues[r * W + c]; if (k < 0) continue;
-    drawClue(k, pad + c * cell + cell / 2, pad + r * cell + cell / 2 + cell * 0.04, state[r * W + c]);
+    drawClue(k, pad + c * cell + cell / 2, pad + r * cell + cell / 2);
   }
   const P = (r, c) => [pad + c * cell, pad + r * cell];
   ctx.lineCap = "round";
