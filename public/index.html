@@ -5,38 +5,53 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>DV1 월례회 대비 슬리더링크</title>
 <style>
+:root{--bg:#0d0f15;--panel:#13161e;--line:#232836;--txt:#e9ebf1;--mut:#8b91a3;--acc:#e8405a;--accd:#b52e44}
 *{box-sizing:border-box}
-body{margin:0;background:#eceff3;color:#222;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif}
-button,input,select{font:inherit}
-button{background:#2f7d4f;color:#fff;border:0;border-radius:6px;padding:9px 14px;cursor:pointer;font-weight:600}
-button.sec{background:#fff;color:#333;border:1px solid #c5cad3}
-button.sec:hover{background:#f4f6f8}
-button.on{background:#333;color:#fff;border-color:#333}
-button:disabled{opacity:.4;cursor:default}
-input,select{background:#fff;color:#222;border:1px solid #c5cad3;border-radius:6px;padding:9px 11px}
-input{width:100%}
-h1{margin:0 0 4px;font-size:28px;letter-spacing:-.5px}h1 span{color:#2f7d4f}
-.sub{color:#667;margin:0 0 20px}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1a2420 0,transparent 60%),var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif}
+button,input{font:inherit}
+button{background:#1b1f2b;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:600}
+button:hover{background:#232838}
+button.acc{background:var(--acc);border-color:var(--acc);color:#fff}
+button.acc:hover{background:var(--accd)}
+button:disabled{opacity:.35;cursor:default}
+input{background:#1b1f2b;color:#fff;border:1px solid var(--line);border-radius:8px;padding:11px 12px;width:100%}
 #home{max-width:380px;margin:12vh auto;padding:0 20px}
+#home h1{margin:0 0 4px;font-size:28px;letter-spacing:-.5px;line-height:1.25}#home h1 span{color:var(--acc)}
+.sub{color:var(--mut);margin:0 0 20px}
 #home .row{display:flex;gap:8px;margin-top:10px}
-#game{display:none;height:100vh;flex-direction:row}
-#main{flex:1;display:flex;flex-direction:column;align-items:center;padding:10px;min-width:0}
-#bar,#tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;margin-bottom:8px}
-#tools{margin:10px 0 0}
-#timer{font-variant-numeric:tabular-nums;font-size:22px;font-weight:700;min-width:70px;text-align:center}
+#game{display:none;height:100vh}
+#main{flex:1;display:flex;flex-direction:column;min-width:0;height:100%}
+#top{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:#0b0d12cc}
+#top .brand{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap}
+#top .brand small{color:var(--mut);font-size:12px}
+#top .brand b{font-size:20px}
+#top .brand i{font-style:normal;color:var(--acc);font-size:10px;letter-spacing:2px;font-weight:700}
+#top .sp{flex:1}
+#back{padding:7px 11px}
+#panel{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;padding:12px 16px}
+#info{width:100%;max-width:760px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
+#mode{color:var(--acc);font-size:12px;font-weight:700;letter-spacing:.5px}
+#timerLine{margin-top:2px;color:var(--mut);font-size:14px}
+#timer{font-variant-numeric:tabular-nums;color:var(--txt);font-weight:700}
+#chips{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+#chips button{padding:5px 9px;font-size:12px;color:var(--mut)}
+#chips button.sel{background:var(--acc);border-color:var(--acc);color:#fff}
 #wrap{flex:1;width:100%;min-height:0;display:flex;align-items:center;justify-content:center}
-canvas{touch-action:none;background:#fff;border:1px solid #cfd4dc;box-shadow:0 2px 8px #0001;max-width:100%;max-height:100%}
-#side{width:250px;background:#fff;border-left:1px solid #d5d9e0;padding:12px;overflow:auto}
-#side h3{margin:0 0 8px;font-size:14px;color:#667}
-.p{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-size:14px;position:relative;overflow:hidden;margin-bottom:3px;background:#f2f4f7}
-.p .bar{position:absolute;left:0;top:0;bottom:0;background:#2f7d4f33;z-index:0}
+canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-shadow:0 8px 30px #0008;background:linear-gradient(160deg,#fffaf0,#f0f6f2)}
+#tools{display:flex;gap:8px;margin-top:10px}
+#tools button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;padding:8px 10px;font-size:12px}
+#tools button b{font-size:18px;line-height:1}
+#tools button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#msg{min-height:20px;font-size:14px;color:#ffb454;margin-top:6px}
+#side{width:250px;background:var(--panel);border-left:1px solid var(--line);padding:12px;overflow:auto}
+#side h3{margin:0 0 8px;font-size:13px;color:var(--mut)}
+.p{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-size:14px;position:relative;overflow:hidden;margin-bottom:3px;background:#1b1f2b}
+.p .bar{position:absolute;left:0;top:0;bottom:0;background:#e8405a33;z-index:0}
 .p>*{position:relative;z-index:1}.p .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.p.me{outline:2px solid #2f7d4f}.p.off{opacity:.4}.p .t{color:#1c6a3b;font-weight:600;font-variant-numeric:tabular-nums}
-#msg{min-height:22px;font-size:14px;color:#b45309}
-.help{font-size:12px;color:#667;margin-top:6px;text-align:center}
-@media(max-width:760px){#game{flex-direction:column}#side{width:100%;height:28vh;border-left:0;border-top:1px solid #d5d9e0}}
+.p.me{outline:1px solid var(--acc)}.p.off{opacity:.4}.p .t{color:#7be08f;font-weight:600;font-variant-numeric:tabular-nums}
 #cover{display:none;position:fixed;inset:0;z-index:9999;background:#000;cursor:pointer}
 #cover img{width:100%;height:100%;object-fit:contain;display:block}
+@media(max-width:760px){#game{flex-direction:column}#side{width:100%;height:26vh;border-left:0;border-top:1px solid var(--line)}#top .brand small{display:none}}
 </style>
 </head>
 <body>
@@ -44,51 +59,66 @@ canvas{touch-action:none;background:#fff;border:1px solid #cfd4dc;box-shadow:0 2
   <h1>DV1 월례회 대비<br><span>슬리더링크</span></h1>
   <p class="sub">너무 많이 쓰면 한도 초과될수도 있으니까 적당히 써요..<br>(ㅈㅅㅇ)</p>
   <input id="name" placeholder="닉네임" maxlength="12">
-  <div class="row"><button id="create" style="flex:1">방 만들기</button></div>
-  <div class="row"><input id="code" placeholder="방 코드" maxlength="6" style="text-transform:uppercase"><button id="join" class="sec">입장</button></div>
-  <p id="homeMsg" class="sub" style="margin-top:12px;color:#b45309"></p>
+  <div class="row"><button id="create" class="acc" style="flex:1">방 만들기</button></div>
+  <div class="row"><input id="code" placeholder="방 코드" maxlength="6" style="text-transform:uppercase"><button id="join">입장</button></div>
+  <p id="homeMsg" class="sub" style="margin-top:12px;color:#ffb454"></p>
 </div>
 
 <div id="game">
   <div id="main">
-    <div id="bar">
-      <span id="roomLabel"></span>
-      <button class="sec" id="copy">링크 복사</button>
-      <select id="size"></select>
-      <button id="start">게임 시작</button>
-      <span id="timer">0:00</span>
+    <div id="top">
+      <button id="back" title="나가기">←</button>
+      <div class="brand"><small>DV1 월례회 대비</small><b>슬리더링크</b><i>SLITHERLINK</i></div>
+      <div class="sp"></div>
+      <button id="copy">링크 복사</button>
+      <button id="start" class="acc">새 문제</button>
     </div>
-    <div id="msg"></div>
-    <div id="wrap"><canvas id="cv"></canvas></div>
-    <div id="tools">
-      <button class="sec on" id="mLine">／ 선</button>
-      <button class="sec" id="mX">✕ 표시</button>
-      <button class="sec" id="reset">전체 초기화</button>
+    <div id="panel">
+      <div id="info">
+        <div><div id="mode"></div><div id="timerLine">⏱ <span id="timer">0:00</span></div></div>
+        <div id="chips"></div>
+      </div>
+      <div id="wrap"><canvas id="cv"></canvas></div>
+      <div id="msg"></div>
+      <div id="tools">
+        <button id="tPen" class="on"><b>✎</b>펜</button>
+        <button id="tErase"><b>⌫</b>지우개</button>
+        <button id="tMark"><b>✕</b>마커</button>
+        <button id="tUndo" disabled><b>↶</b>되돌리기</button>
+        <button id="tReset"><b>🗑</b>전체 지우기</button>
+      </div>
     </div>
-    <div class="help">점 사이를 클릭해 선을 긋고, 다시 클릭하면 지웁니다 · 모든 점을 지나지 않아도 되는 하나의 닫힌 고리를 만드세요 · 정답이면 자동으로 제출됩니다</div>
   </div>
   <div id="side"><h3 id="count">참가자</h3><div id="list"></div></div>
 </div>
-
 <div id="cover"><img src="/cover.png" alt=""></div>
+
 <script>
 const $ = (s) => document.querySelector(s);
 const hId = (W, r, c) => r * W + c;
 const vId = (W, H, r, c) => (H + 1) * W + r * (W + 1) + c;
 const cellEdges = (W, H, r, c) => [hId(W, r, c), hId(W, r + 1, c), vId(W, H, r, c), vId(W, H, r, c + 1)];
 
-for (let n = 7; n <= 15; n++) $("#size").add(new Option(`${n}×${n}`, n, n === 10, n === 10));
-
 let pid = localStorage.getItem("slPid") || crypto.randomUUID();
 localStorage.setItem("slPid", pid);
 $("#name").value = localStorage.getItem("slName") || "";
 let room = null, ws = null, st = null, puzzle = null, round = -1;
-let marks = {}; // edge -> 1 line, 2 x
-let xMode = false, wasSolved = false;
-let offset = 0;
+let marks = {};            // edge -> 1 line, 2 x
+let undoStack = [];          // strokes: [[id, prev], ...]
+let tool = "pen", wasSolved = false, offset = 0, selSize = 10;
 
 const q = new URLSearchParams(location.search).get("room");
 if (q) $("#code").value = q.toUpperCase();
+
+// size chips 7..15
+for (let n = 7; n <= 15; n++) {
+  const b = document.createElement("button");
+  b.textContent = `${n}×${n}`; b.dataset.n = n;
+  b.onclick = () => { selSize = n; markChips(); };
+  $("#chips").appendChild(b);
+}
+function markChips() { document.querySelectorAll("#chips button").forEach((b) => b.classList.toggle("sel", +b.dataset.n === selSize)); }
+markChips();
 
 function enter(code) {
   const name = $("#name").value.trim();
@@ -96,13 +126,21 @@ function enter(code) {
   localStorage.setItem("slName", name);
   room = code.toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!room) { $("#homeMsg").textContent = "방 코드를 입력하세요"; return; }
-  history.replaceState(null, "", "?room=" + room);
+  undoStack.length = 0;
   connect(name);
 }
 $("#create").onclick = () => enter(Math.random().toString(36).slice(2, 8));
 $("#join").onclick = () => enter($("#code").value);
+$("#back").onclick = () => {
+  const w = ws; room = null; ws = null; puzzle = null; st = null; round = -1;
+  try { w?.close(); } catch {}
+  undoStack.length = 0; marks = {};
+  $("#game").style.display = "none"; $("#home").style.display = "block";
+  window.history.replaceState(null, "", location.pathname);
+};
 
 function connect(name) {
+  window.history.replaceState(null, "", "?room=" + room);
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?room=" + room);
   ws.onopen = () => ws.send(JSON.stringify({ t: "join", id: pid, name }));
   ws.onmessage = (e) => {
@@ -111,37 +149,54 @@ function connect(name) {
     if (m.t === "wrong") { flash("아직 정답이 아니에요. 규칙을 다시 확인하세요!"); return; }
     if (m.t === "state") onState(m);
   };
-  ws.onclose = () => { if (room) { flash("연결 끊김 — 재접속 중…"); setTimeout(() => room && connect(name), 1500); } };
+  const mine = ws;
+  ws.onclose = () => { if (room && ws === mine) { flash("연결 끊김 — 재접속 중…"); setTimeout(() => room && connect(name), 1500); } };
   $("#home").style.display = "none";
   $("#game").style.display = "flex";
-  $("#roomLabel").textContent = "방 코드: " + room;
+  updateMode();
 }
 const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 $("#copy").onclick = () => { navigator.clipboard?.writeText(location.href); flash("링크 복사됨!"); };
-$("#start").onclick = () => send({ t: "start", size: +$("#size").value });
-function setMode(x) { xMode = x; $("#mX").classList.toggle("on", x); $("#mLine").classList.toggle("on", !x); }
-$("#mLine").onclick = () => setMode(false);
-$("#mX").onclick = () => setMode(true);
-$("#reset").onclick = () => {
+$("#start").onclick = () => send({ t: "start", size: selSize });
+
+function setTool(t) {
+  tool = t;
+  $("#tPen").classList.toggle("on", t === "pen");
+  $("#tErase").classList.toggle("on", t === "erase");
+  $("#tMark").classList.toggle("on", t === "mark");
+}
+$("#tPen").onclick = () => setTool("pen");
+$("#tErase").onclick = () => setTool("erase");
+$("#tMark").onclick = () => setTool("mark");
+$("#tUndo").onclick = () => {
+  if (!puzzle || amSolved()) return;
+  const stroke = undoStack.pop(); if (!stroke) return;
+  for (let k = stroke.length - 1; k >= 0; k--) { const [id, prev] = stroke[k]; if (prev) marks[id] = prev; else delete marks[id]; }
+  changed(false);
+};
+$("#tReset").onclick = () => {
   if (!puzzle || amSolved()) return;
   if (Object.keys(marks).length && !confirm("모든 선과 ✕ 표시를 지울까요?")) return;
-  marks = {}; draw(); send({ t: "progress", pct: 0 });
+  marks = {}; undoStack.length = 0; changed(false);
 };
 let flashT;
-function flash(t) { $("#msg").textContent = t; clearTimeout(flashT); flashT = setTimeout(() => $("#msg").textContent = "", 3000); }
+function flash(t) { $("#msg").textContent = t; clearTimeout(flashT); flashT = setTimeout(() => $("#msg").textContent = "", 3500); }
 function fmt(ms) { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 const myself = () => st?.players.find((p) => p.id === pid);
 const amSolved = () => myself()?.solvedAt != null;
+function updateMode() { $("#mode").textContent = `방 ${room || ""}` + (puzzle ? ` · ${puzzle.w}×${puzzle.h}` : ""); }
 
 function onState(m) {
   st = m; offset = m.now - Date.now();
   const host = m.hostId === pid;
-  $("#start").style.display = $("#size").style.display = host ? "" : "none";
-  $("#start").textContent = m.phase === "lobby" ? "게임 시작" : "새 라운드";
-  if (m.phase === "playing" && m.round !== round) { round = m.round; puzzle = m.puzzle; marks = {}; wasSolved = false; resize(); }
+  $("#start").style.display = $("#chips").style.display = host ? "" : "none";
+  $("#start").textContent = m.phase === "lobby" ? "게임 시작" : "새 문제";
+  if (m.phase === "playing" && m.round !== round) { round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; wasSolved = false; lastPct = -1; resize(); }
   if (m.phase === "lobby") { puzzle = null; round = -1; }
+  updateMode();
   const me = myself();
   if (me?.solvedAt != null && !wasSolved) { wasSolved = true; flash("🎉 정답! " + fmt(me.solvedAt)); }
+  $("#tUndo").disabled = !undoStack.length || amSolved();
   $("#count").textContent = `참가자 ${m.players.filter((p) => p.online).length} / ${m.max}`;
   const ranked = [...m.players].sort((a, b) => (a.solvedAt ?? 1e15) - (b.solvedAt ?? 1e15) || b.pct - a.pct);
   $("#list").innerHTML = "";
@@ -157,13 +212,13 @@ function onState(m) {
 
 // ---- rendering ----
 const cv = $("#cv"), ctx = cv.getContext("2d");
-let cell = 40, pad = 20;
+let cell = 40, pad = 24;
 function resize() {
   const wrap = $("#wrap");
   const W = puzzle ? puzzle.w : 8, H = puzzle ? puzzle.h : 8;
-  const avail = Math.min(wrap.clientWidth, wrap.clientHeight) - 4;
-  cell = Math.max(18, Math.min(60, Math.floor((avail - 40) / Math.max(W, H))));
-  pad = 20;
+  const availW = wrap.clientWidth - 8, availH = wrap.clientHeight - 8;
+  cell = Math.max(18, Math.min(64, Math.floor(Math.min(availW, availH) / (Math.max(W, H) + 1))));
+  pad = Math.round(cell * 0.6);
   const dpr = window.devicePixelRatio || 1;
   cv.style.width = W * cell + pad * 2 + "px"; cv.style.height = H * cell + pad * 2 + "px";
   cv.width = (W * cell + pad * 2) * dpr; cv.height = (H * cell + pad * 2) * dpr;
@@ -207,23 +262,35 @@ function isSolved() {
   return seen.size === adj.size;
 }
 
+function drawClue(k, x, y, st) {
+  const t = String(k);
+  ctx.font = `800 ${Math.round(cell * 0.7)}px "Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif`;
+  if (st === 1) { ctx.fillStyle = "#c9c2b8"; ctx.fillText(t, x, y); return; }
+  ctx.fillStyle = st === 2 ? "#a3142b" : "#e5384f";
+  ctx.fillText(t, x, y);
+  // candy-stripe highlight
+  ctx.save();
+  ctx.setLineDash([cell * 0.06, cell * 0.075]);
+  ctx.strokeStyle = "#ffffffd0"; ctx.lineWidth = Math.max(1.2, cell * 0.045);
+  ctx.strokeText(t, x, y);
+  ctx.restore();
+}
+
 function draw() {
   const CW = parseFloat(cv.style.width) || 0, CH = parseFloat(cv.style.height) || 0;
   ctx.clearRect(0, 0, CW, CH);
   if (!puzzle) {
-    ctx.fillStyle = "#889"; ctx.font = "18px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#7d8696"; ctx.font = "18px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(st && st.hostId === pid ? "'게임 시작'을 눌러 시작하세요" : "방장이 시작하기를 기다리는 중…", CW / 2, CH / 2);
     return;
   }
   const { w: W, h: H, clues } = puzzle;
   const solved = amSolved();
   const { state } = counts();
-  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = `${Math.round(cell * 0.55)}px "Helvetica Neue",Arial,sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
     const k = clues[r * W + c]; if (k < 0) continue;
-    const s = state[r * W + c];
-    ctx.fillStyle = s === 1 ? "#9aa3ad" : s === 2 ? "#d33" : "#111";
-    ctx.fillText(k, pad + c * cell + cell / 2, pad + r * cell + cell / 2 + 1);
+    drawClue(k, pad + c * cell + cell / 2, pad + r * cell + cell / 2 + cell * 0.04, state[r * W + c]);
   }
   const P = (r, c) => [pad + c * cell, pad + r * cell];
   ctx.lineCap = "round";
@@ -231,44 +298,75 @@ function draw() {
     const id = +e; let a, b;
     if (id < (H + 1) * W) { const r = (id / W) | 0, c = id % W; a = P(r, c); b = P(r, c + 1); }
     else { const k = id - (H + 1) * W, r = (k / (W + 1)) | 0, c = k % (W + 1); a = P(r, c); b = P(r + 1, c); }
-    if (v === 1) { ctx.strokeStyle = solved ? "#1d9e55" : "#2a7fd4"; ctx.lineWidth = Math.max(3, cell / 7); ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }
-    else { const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, s = cell * 0.13; ctx.strokeStyle = "#e0572f"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(mx - s, my - s); ctx.lineTo(mx + s, my + s); ctx.moveTo(mx + s, my - s); ctx.lineTo(mx - s, my + s); ctx.stroke(); }
+    if (v === 1) { ctx.strokeStyle = solved ? "#16a34a" : "#2563eb"; ctx.lineWidth = Math.max(3.5, cell / 6); ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }
+    else { const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, s = cell * 0.12; ctx.strokeStyle = "#8a8f9a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(mx - s, my - s); ctx.lineTo(mx + s, my + s); ctx.moveTo(mx + s, my - s); ctx.lineTo(mx - s, my + s); ctx.stroke(); }
   }
-  ctx.fillStyle = "#333";
-  for (let r = 0; r <= H; r++) for (let c = 0; c <= W; c++) { ctx.beginPath(); ctx.arc(...P(r, c), Math.max(1.8, cell / 15), 0, 7); ctx.fill(); }
+  ctx.fillStyle = "#245a45";
+  for (let r = 0; r <= H; r++) for (let c = 0; c <= W; c++) { ctx.beginPath(); ctx.arc(...P(r, c), Math.max(2.4, cell / 11), 0, 7); ctx.fill(); }
   if (solved) {
-    ctx.fillStyle = "#ffffffb0"; ctx.fillRect(0, 0, CW, CH);
-    ctx.fillStyle = "#1d9e55"; ctx.font = "bold 44px system-ui"; ctx.fillText("정답!", CW / 2, CH / 2 - 16);
+    ctx.fillStyle = "#fffaf0c8"; ctx.fillRect(0, 0, CW, CH);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#16a34a"; ctx.font = "800 46px system-ui"; ctx.fillText("정답!", CW / 2, CH / 2 - 16);
     ctx.font = "22px system-ui"; ctx.fillStyle = "#222"; ctx.fillText(fmt(myself().solvedAt), CW / 2, CH / 2 + 24);
   }
 }
 
-function hit(x, y) {
+function hit(x, y, tol) {
   const { w: W, h: H } = puzzle;
   const fx = (x - pad) / cell, fy = (y - pad) / cell;
   const rr = Math.round(fy), cc = Math.round(fx);
   const dh = Math.abs(fy - rr) + Math.abs(fx - (Math.floor(fx) + 0.5));
   const dv = Math.abs(fx - cc) + Math.abs(fy - (Math.floor(fy) + 0.5));
-  if (dh < dv && dh < 0.6) { const c = Math.floor(fx); if (rr >= 0 && rr <= H && c >= 0 && c < W) return hId(W, rr, c); }
-  else if (dv < 0.6) { const r = Math.floor(fy); if (cc >= 0 && cc <= W && r >= 0 && r < H) return vId(W, H, r, cc); }
+  if (dh < dv && dh < tol) { const c = Math.floor(fx); if (rr >= 0 && rr <= H && c >= 0 && c < W) return hId(W, rr, c); }
+  else if (dv < tol) { const r = Math.floor(fy); if (cc >= 0 && cc <= W && r >= 0 && r < H) return vId(W, H, r, cc); }
   return null;
 }
 
 let lastPct = -1;
-cv.addEventListener("pointerdown", (ev) => {
-  if (!puzzle || st?.phase !== "playing" || amSolved()) return;
-  const rect = cv.getBoundingClientRect();
-  const id = hit(ev.clientX - rect.left, ev.clientY - rect.top);
-  if (id == null) return;
-  ev.preventDefault();
-  const want = (ev.button === 2 || xMode) ? 2 : 1;
-  if (marks[id] === want) delete marks[id]; else marks[id] = want;
+function changed(checkSolve) {
   draw();
+  $("#tUndo").disabled = !undoStack.length;
   const { ok, total } = counts();
   const pct = Math.min(99, total ? Math.floor((ok / total) * 100) : 0);
   if (pct !== lastPct) { lastPct = pct; send({ t: "progress", pct }); }
-  if (isSolved()) send({ t: "submit", auto: true, edges: Object.entries(marks).filter(([, v]) => v === 1).map(([k]) => +k) });
+  if (checkSolve && isSolved()) send({ t: "submit", auto: true, edges: Object.entries(marks).filter(([, v]) => v === 1).map(([k]) => +k) });
+}
+
+// pointer: click toggles, dragging repeats the first action along edges
+let drag = null;
+function applyAct(id, act, stroke) {
+  const cur = marks[id] || 0;
+  const want = act === "set1" ? 1 : act === "set2" ? 2 : 0;
+  if (cur === want) return false;
+  stroke.push([id, cur]);
+  if (want) marks[id] = want; else delete marks[id];
+  return true;
+}
+cv.addEventListener("pointerdown", (ev) => {
+  if (!puzzle || st?.phase !== "playing" || amSolved()) return;
+  const rect = cv.getBoundingClientRect();
+  const id = hit(ev.clientX - rect.left, ev.clientY - rect.top, 0.6);
+  if (id == null) return;
+  ev.preventDefault();
+  const t = ev.button === 2 ? "mark" : tool;
+  const cur = marks[id] || 0;
+  const act = t === "erase" ? "del" : t === "mark" ? (cur === 2 ? "del" : "set2") : (cur === 1 ? "del" : "set1");
+  drag = { act, stroke: [], last: id };
+  cv.setPointerCapture(ev.pointerId);
+  applyAct(id, act, drag.stroke);
+  changed(true);
 });
+cv.addEventListener("pointermove", (ev) => {
+  if (!drag) return;
+  const rect = cv.getBoundingClientRect();
+  const id = hit(ev.clientX - rect.left, ev.clientY - rect.top, 0.4);
+  if (id == null || id === drag.last) return;
+  drag.last = id;
+  if (applyAct(id, drag.act, drag.stroke)) changed(true);
+});
+const endDrag = () => { if (drag?.stroke.length) { undoStack.push(drag.stroke); $("#tUndo").disabled = false; } drag = null; };
+cv.addEventListener("pointerup", endDrag);
+cv.addEventListener("pointercancel", endDrag);
 cv.addEventListener("contextmenu", (e) => e.preventDefault());
 
 setInterval(() => {
