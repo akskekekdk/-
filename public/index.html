@@ -192,7 +192,11 @@ function connect(name) {
 }
 const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 $("#copy").onclick = () => { navigator.clipboard?.writeText(location.href); flash("링크 복사됨!"); };
-$("#start").onclick = () => send({ t: "start", size: selSize });
+$("#start").onclick = () => {
+  const busy = st?.phase === "playing" ? st.players.filter((p) => p.id !== pid && p.online && p.solvedAt == null).length : 0;
+  if (busy && !confirm(`아직 푸는 중인 사람이 ${busy}명 있어요.\n새 문제를 시작할까요?`)) return;
+  send({ t: "start", size: selSize });
+};
 
 function setTool(t) {
   tool = t;
