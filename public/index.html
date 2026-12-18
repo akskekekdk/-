@@ -61,8 +61,10 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 #waitBoard .dot{fill:#6f68b8;animation:pulse 3s ease-in-out infinite}
 @keyframes drawLoop{0%{stroke-dashoffset:var(--L);opacity:1}55%{stroke-dashoffset:0;opacity:1}88%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
 @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
-#tools{display:flex;gap:8px;margin-top:10px}
-#tools button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;padding:8px 10px;font-size:12px}
+#stage{flex:1;min-height:0;width:100%;display:flex;gap:12px;align-items:stretch}
+#stage #wrap{flex:1;min-width:0}
+#tools{display:flex;flex-direction:column;justify-content:center;gap:8px}
+#tools button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:72px;padding:8px 10px;font-size:12px}
 #tools button b{font-size:18px;line-height:1}
 #tools button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 #msg{min-height:20px;font-size:14px;color:#ffb454;margin-top:6px}
@@ -80,7 +82,7 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 #dlg .btns{display:flex;gap:8px}#dlg .btns button{flex:1}
 #cover{display:none;position:fixed;inset:0;z-index:9999;background:#000;cursor:pointer}
 #cover img{width:100%;height:100%;object-fit:contain;display:block}
-@media(max-width:760px){#game{flex-direction:column}#side{width:100%;height:26vh;border-left:0;border-top:1px solid var(--line)}#top .brand small{display:none}}
+@media(max-width:760px){#stage{flex-direction:column}#tools{flex-direction:row;order:2;justify-content:center}#tools button{min-width:60px;padding:7px 6px}#game{flex-direction:column}#side{width:100%;height:26vh;border-left:0;border-top:1px solid var(--line)}#top .brand small{display:none}}
 </style>
 </head>
 <body>
@@ -108,15 +110,17 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
         <div><div id="mode"></div><div id="timerLine">⏱ <span id="timer">0:00</span></div></div>
         <div id="sizePick"><button id="sizeBtn"></button><div id="sizeMenu"></div></div>
       </div>
-      <div id="wrap"><canvas id="cv"></canvas><div id="wait"><div id="waitBoard"></div><div id="waitTitle"></div><div id="waitSub"></div></div></div>
-      <div id="msg"></div>
-      <div id="tools">
-        <button id="tPen" class="on"><b>✎</b>펜</button>
-        <button id="tErase"><b>⌫</b>지우개</button>
-        <button id="tMark"><b>✕</b>마커</button>
-        <button id="tUndo" disabled><b>↶</b>되돌리기</button>
-        <button id="tReset"><b>🗑</b>전체 지우기</button>
+      <div id="stage">
+        <div id="tools">
+          <button id="tPen" class="on"><b>✎</b>펜</button>
+          <button id="tErase"><b>⌫</b>지우개</button>
+          <button id="tMark"><b>✕</b>마커</button>
+          <button id="tUndo" disabled><b>↶</b>되돌리기</button>
+          <button id="tReset"><b>🗑</b>전체 지우기</button>
+        </div>
+        <div id="wrap"><canvas id="cv"></canvas><div id="wait"><div id="waitBoard"></div><div id="waitTitle"></div><div id="waitSub"></div></div></div>
       </div>
+      <div id="msg"></div>
     </div>
   </div>
   <div id="side"><h3 id="count">참가자</h3><div id="list"></div></div>
@@ -152,6 +156,7 @@ $("#name").value = localStorage.getItem("slName") || "";
 let room = null, ws = null, st = null, puzzle = null, round = -1;
 let marks = {};            // edge -> 1 line, 2 x
 let undoStack = [];          // strokes: [[id, prev], ...]
+let redoStack = [];          // {stroke, after:[[id, value], ...]}
 let tool = "pen", wasSolved = false, offset = 0, selSize = 11;
 
 const q = new URLSearchParams(location.search).get("room");
@@ -208,7 +213,7 @@ function enter(code) {
   localStorage.setItem("slName", name);
   room = code.toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!room) { $("#homeMsg").textContent = "방 코드를 입력하세요"; return; }
-  undoStack.length = 0;
+  undoStack.length = 0; redoStack.length = 0;
   sessionStorage.setItem("slRoom", room);
   connect(name);
 }
@@ -217,7 +222,7 @@ $("#join").onclick = () => enter($("#code").value);
 $("#back").onclick = () => {
   const w = ws; room = null; ws = null; puzzle = null; st = null; round = -1;
   try { w?.close(); } catch {}
-  undoStack.length = 0; marks = {};
+  undoStack.length = 0; redoStack.length = 0; marks = {};
   sessionStorage.removeItem("slRoom"); sessionStorage.removeItem("slSave");
   $("#game").style.display = "none"; $("#home").style.display = "block";
   window.history.replaceState(null, "", location.pathname);
@@ -259,14 +264,23 @@ $("#tMark").onclick = () => setTool("mark");
 function undo() {
   if (!puzzle || amSolved()) return;
   const stroke = undoStack.pop(); if (!stroke) return;
+  const after = stroke.map(([id]) => [id, marks[id] || 0]);
   for (let k = stroke.length - 1; k >= 0; k--) { const [id, prev] = stroke[k]; if (prev) marks[id] = prev; else delete marks[id]; }
+  redoStack.push({ stroke, after });
+  changed(false);
+}
+function redo() {
+  if (!puzzle || amSolved()) return;
+  const r = redoStack.pop(); if (!r) return;
+  for (const [id, v] of r.after) { if (v) marks[id] = v; else delete marks[id]; }
+  undoStack.push(r.stroke);
   changed(false);
 }
 $("#tUndo").onclick = undo;
 $("#tReset").onclick = async () => {
   if (!puzzle || amSolved()) return;
   if (Object.keys(marks).length && !(await ask("모든 선과 ✕ 표시를\n지울까요?", "전체 지우기"))) return;
-  marks = {}; undoStack.length = 0; changed(false);
+  marks = {}; undoStack.length = 0; redoStack.length = 0; changed(false);
 };
 let flashT;
 function flash(t) { $("#msg").textContent = t; clearTimeout(flashT); flashT = setTimeout(() => $("#msg").textContent = "", 3500); }
@@ -281,7 +295,7 @@ function onState(m) {
   $("#start").style.display = $("#sizePick").style.display = host ? "" : "none";
   $("#start").textContent = m.phase === "lobby" ? "게임 시작" : "새 문제";
   if (m.phase === "playing" && m.round !== round) {
-    round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; wasSolved = false; lastLines = -1;
+    round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; redoStack.length = 0; wasSolved = false; lastLines = -1;
     // same round after a page refresh: bring back this player's board
     try {
       const sv = JSON.parse(sessionStorage.getItem("slSave") || "null");
@@ -498,7 +512,7 @@ cv.addEventListener("pointermove", (ev) => {
   drag.last = id;
   if (applyAct(id, drag.act, drag.stroke)) changed(true);
 });
-const endDrag = () => { if (drag?.stroke.length) { undoStack.push(drag.stroke); $("#tUndo").disabled = false; saveLocal(); } drag = null; };
+const endDrag = () => { if (drag?.stroke.length) { undoStack.push(drag.stroke); redoStack.length = 0; $("#tUndo").disabled = false; saveLocal(); } drag = null; };
 cv.addEventListener("pointerup", endDrag);
 cv.addEventListener("pointercancel", endDrag);
 cv.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -539,9 +553,11 @@ fetch("/version.json", { cache: "no-store" }).then((r) => r.json()).then((v) => 
 const cover = $("#cover");
 addEventListener("keydown", (e) => {
   if ($("#dlg").classList.contains("open")) return;
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+  if ((e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase())) {
     if (e.target.tagName === "INPUT" || $("#game").style.display === "none") return;
-    e.preventDefault(); undo(); return;
+    e.preventDefault();
+    if (e.key.toLowerCase() === "y" || e.shiftKey) redo(); else undo();   // Ctrl+Z undo, Ctrl+Shift+Z / Ctrl+Y redo
+    return;
   }
   if (e.key === " " || e.code === "Space") {
     if (e.target.tagName === "INPUT" && cover.style.display !== "block") return;
