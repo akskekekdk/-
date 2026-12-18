@@ -37,8 +37,8 @@ export class Room extends DurableObject {
     this.ctx.storage.put("state", {
       phase: this.phase, puzzle: this.puzzle, round: this.round, startedAt: this.startedAt,
       hostId: this.hostId, code: this.code, emptyAt: this.emptyAt,
-      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, lines: p.lines, solvedAt: p.solvedAt, joinedAt: p.joinedAt, offlineAt: p.offlineAt })),
-    }).catch(() => {});
+      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, lines: p.lines, solvedAt: p.solvedAt, joinedAt: p.joinedAt, offlineAt: p.offlineAt, gaveUp: !!p.gaveUp })),
+    }).catch((e) => log("persist.err", { e: String(e) }));
   }
 
   setAlarmIn(ms) { this.ctx.storage.setAlarm(Date.now() + ms).catch(() => {}); }
@@ -125,22 +125,30 @@ export class Room extends DurableObject {
         server.send(JSON.stringify({ t: "hello", id }));
         server.send(JSON.stringify({ t: "chatlog", msgs: this.chat }));
         this.broadcast();
+        if (me.gaveUp && this.phase === "playing" && this.puzzle?.solution) server.send(JSON.stringify({ t: "answer", round: this.round, edges: this.puzzle.solution }));
         return;
       }
       switch (m.t) {
+        case "giveup":
+          if (this.phase !== "playing" || me.solvedAt != null || !this.puzzle?.solution) return;
+          me.gaveUp = true; this.persist();
+          log("giveup", { room: this.code, id: me.id.slice(0, 6), round: this.round });
+          server.send(JSON.stringify({ t: "answer", round: this.round, edges: this.puzzle.solution }));
+          this.broadcast();
+          break;
         case "start":
           if (me.id !== this.hostId) return;
           log("start", { room: this.code, by: me.id.slice(0, 6), size: m.size, prevRound: this.round, players: this.players.size });
           this.start(m.size);
           break;
         case "progress":
-          if (this.phase === "playing" && me.solvedAt == null) {
+          if (this.phase === "playing" && me.solvedAt == null && !me.gaveUp) {
             me.lines = Math.max(0, Math.min(1000, Number(m.lines) | 0));
             this.broadcast();
           }
           break;
         case "submit":
-          if (this.phase !== "playing" || me.solvedAt != null || !Array.isArray(m.edges)) return;
+          if (this.phase !== "playing" || me.solvedAt != null || me.gaveUp || !Array.isArray(m.edges)) return;
           if (verify(this.puzzle, m.edges)) {
             me.solvedAt = Date.now() - this.startedAt;
             this.persist();
@@ -174,7 +182,7 @@ export class Room extends DurableObject {
       log("leave", { room: this.code, id: me.id.slice(0, 6), code: ev?.code, reason: ev?.reason, wasClean: ev?.wasClean, phase: this.phase, lines: me.lines });
       me.ws = null;
       // drop offline players unless they're mid-round with progress
-      if (this.phase === "lobby" || me.solvedAt == null && me.lines === 0) this.players.delete(me.id);
+      if (this.phase === "lobby" || me.solvedAt == null && me.lines === 0 && !me.gaveUp) this.players.delete(me.id);
       if (this.hostId === me.id) this.hostLeftAt = Date.now();
       me.offlineAt = Date.now();
       const online = [...this.players.values()].filter((p) => p.ws).length;
@@ -191,11 +199,11 @@ export class Room extends DurableObject {
   start(size) {
     size = Number(size) | 0;
     if (size < MIN_SIZE || size > MAX_SIZE) size = 11;
-    this.puzzle = generate(size);
+    this.puzzle = generate(size, true);
     this.phase = "playing";
     this.round++;
     this.startedAt = Date.now();
-    for (const [id, p] of this.players) { if (!p.ws) this.players.delete(id); else { p.lines = 0; p.solvedAt = null; } }
+    for (const [id, p] of this.players) { if (!p.ws) this.players.delete(id); else { p.lines = 0; p.solvedAt = null; p.gaveUp = false; } }
     this.persist();
     this.broadcast();
   }
@@ -204,10 +212,10 @@ export class Room extends DurableObject {
     this.publish();
     const players = [...this.players.values()]
       .sort((a, b) => a.joinedAt - b.joinedAt)
-      .map((p) => ({ id: p.id, name: p.name, lines: p.lines, solvedAt: p.solvedAt, online: !!p.ws }));
+      .map((p) => ({ id: p.id, name: p.name, lines: p.lines, solvedAt: p.solvedAt, online: !!p.ws, g: !!p.gaveUp }));
     const base = { t: "state", phase: this.phase, round: this.round, hostId: this.hostId,
       startedAt: this.startedAt, now: Date.now(), max: MAX_PLAYERS, players };
-    if (this.phase === "playing") base.puzzle = this.puzzle;
+    if (this.phase === "playing") { const { solution, ...pz } = this.puzzle; base.puzzle = pz; }
     const msg = JSON.stringify(base);
     for (const p of this.players.values()) { try { p.ws?.send(msg); } catch {} }
   }

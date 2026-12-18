@@ -132,6 +132,7 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
           <button id="tMark"><b>✕</b>마커</button>
           <button id="tUndo" disabled title="되돌리기 (Ctrl+Z / 1)"><b>↶</b>되돌리기</button>
           <button id="tReset"><b>🗑</b>전체 지우기</button>
+          <button id="tGive"><b>🏳</b>포기하기</button>
         </div>
         <div id="wrap"><canvas id="cv"></canvas><div id="wait"><div id="waitBoard"></div><div id="waitTitle"></div><div id="waitSub"></div></div></div>
       </div>
@@ -277,6 +278,11 @@ function connect(name) {
     if (m.t === "full") { dbg("ws.full"); room = null; sessionStorage.removeItem("slRoom"); $("#homeMsg").textContent = `방이 가득 찼습니다 (최대 ${m.max}명)`; $("#game").style.display = "none"; $("#home").style.display = "block"; return; }
     if (m.t === "wrong") { dbg("submit.wrong"); flash("아직 정답이 아니에요. 규칙을 다시 확인하세요!"); return; }
     if (m.t === "state") onState(m);
+    if (m.t === "answer" && m.round === round && puzzle) {
+      gaveUp = true; marks = {}; for (const e of m.edges) marks[e] = 1; undoStack.length = 0; redoStack.length = 0;
+      changed(false); flash("정답을 표시했어요"); dbg("answer.shown");
+      if (st) onState(st);
+    }
     if (m.t === "chatlog") { $("#chatLog").innerHTML = ""; for (const c of m.msgs) addChat(c); }
     if (m.t === "chat") {
       dbg("chat.recv", { from: m.p, k: m.k });
@@ -343,7 +349,7 @@ $("#tPen").onclick = () => setTool("pen");
 $("#tErase").onclick = () => setTool("erase");
 $("#tMark").onclick = () => setTool("mark");
 function undo() {
-  if (!puzzle || amSolved()) return;
+  if (!puzzle || locked()) return;
   const stroke = undoStack.pop(); if (!stroke) return;
   const after = stroke.map(([id]) => [id, marks[id] || 0]);
   for (let k = stroke.length - 1; k >= 0; k--) { const [id, prev] = stroke[k]; if (prev) marks[id] = prev; else delete marks[id]; }
@@ -351,7 +357,7 @@ function undo() {
   changed(false); dbg("undo", { marks: mcount(), left: undoStack.length });
 }
 function redo() {
-  if (!puzzle || amSolved()) return;
+  if (!puzzle || locked()) return;
   const r = redoStack.pop(); if (!r) return;
   for (const [id, v] of r.after) { if (v) marks[id] = v; else delete marks[id]; }
   undoStack.push(r.stroke);
@@ -359,7 +365,7 @@ function redo() {
 }
 $("#tUndo").onclick = undo;
 $("#tReset").onclick = async () => {
-  if (!puzzle || amSolved()) return;
+  if (!puzzle || locked()) return;
   if (Object.keys(marks).length && !(await ask("모든 선과 ✕ 표시를\n지울까요?", "전체 지우기"))) return;
   dbg("clear-all", { before: mcount() });
   marks = {}; undoStack.length = 0; redoStack.length = 0; changed(false);
@@ -369,6 +375,13 @@ function flash(t) { $("#msg").textContent = t; clearTimeout(flashT); flashT = se
 function fmt(ms) { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 const myself = () => st?.players.find((p) => p.id === pid);
 const amSolved = () => myself()?.solvedAt != null;
+let gaveUp = false;
+const locked = () => amSolved() || gaveUp;
+$("#tGive").onclick = async () => {
+  if (!puzzle || locked() || st?.phase !== "playing") return;
+  if (!(await ask("포기하고 정답을 볼까요?\n(순위에는 기록되지 않아요)", "포기하기"))) return;
+  dbg("giveup"); send({ t: "giveup" });
+};
 function updateMode() { $("#mode").textContent = `방 ${room || ""}` + (puzzle ? ` · ${puzzle.w}×${puzzle.h}` : ""); }
 
 function onState(m) {
@@ -380,7 +393,7 @@ function onState(m) {
   $("#start").textContent = m.phase === "lobby" ? "게임 시작" : "새 문제";
   if (m.phase === "playing" && m.round !== round) {
     const before = mcount(), oldRound = round;
-    round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; redoStack.length = 0; wasSolved = false; lastLines = -1;
+    round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; redoStack.length = 0; wasSolved = false; gaveUp = false; lastLines = -1;
     // same round after a page refresh: bring back this player's board
     try {
       const sv = JSON.parse(sessionStorage.getItem("slSave") || "null");
@@ -394,19 +407,20 @@ function onState(m) {
   updateMode();
   const me = myself();
   // keep the server's line count in sync (e.g. after the server restarted and lost it)
-  if (m.phase === "playing" && puzzle && me && me.solvedAt == null) {
+  if (m.phase === "playing" && puzzle && me && me.solvedAt == null && !gaveUp) {
     const ml = Object.values(marks).filter((v) => v === 1).length;
     if (me.lines !== ml && Date.now() - lastSyncAt > 1500) { lastLines = ml; lastSyncAt = Date.now(); send({ t: "progress", lines: ml }); dbg("lines.resync", { server: me.lines, mine: ml }); }
   }
   if (me?.solvedAt != null && !wasSolved) { wasSolved = true; flash("🎉 정답! " + fmt(me.solvedAt)); }
-  $("#tUndo").disabled = !undoStack.length || amSolved();
+  $("#tUndo").disabled = !undoStack.length || locked();
+  $("#tGive").disabled = !puzzle || locked() || m.phase !== "playing";
   $("#count").textContent = `참가자 ${m.players.filter((p) => p.online).length} / ${m.max}`;
   const ranked = [...m.players].sort((a, b) => (a.solvedAt ?? 1e15) - (b.solvedAt ?? 1e15) || b.lines - a.lines);
   $("#list").innerHTML = "";
   ranked.forEach((p, i) => {
     const d = document.createElement("div");
     d.className = "p" + (p.id === pid ? " me" : "") + (p.online ? "" : " off");
-    d.innerHTML = `<span>${p.solvedAt != null ? (i + 1) + "." : ""}</span><span class="n"></span><span class="t">${p.solvedAt != null ? fmt(p.solvedAt) : (m.phase === "playing" ? p.lines + "줄" : "")}</span>`;
+    d.innerHTML = `<span>${p.solvedAt != null ? (i + 1) + "." : ""}</span><span class="n"></span><span class="t">${p.solvedAt != null ? fmt(p.solvedAt) : p.g ? "포기" : (m.phase === "playing" ? p.lines + "줄" : "")}</span>`;
     d.querySelector(".n").textContent = (p.id === m.hostId ? "👑 " : "") + p.name;
     $("#list").appendChild(d);
   });
@@ -505,7 +519,7 @@ function draw() {
   $("#wait").style.display = waiting ? "flex" : "none";
   if (waiting) { updateWait(); return; }
   const { w: W, h: H, clues } = puzzle;
-  const solved = amSolved();
+  const solved = amSolved(), shown = solved || gaveUp;
   const P = (r, c) => [pad + c * cell, pad + r * cell];
   const seg = (id) => {
     if (id < (H + 1) * W) { const r = (id / W) | 0, c = id % W; return [P(r, c), P(r, c + 1)]; }
@@ -532,8 +546,8 @@ function draw() {
   }
   // lines with a soft glow
   ctx.save();
-  ctx.strokeStyle = solved ? "#7ef0c4" : "#cfc6ff";
-  ctx.shadowColor = solved ? "#2ee6a6" : "#8b7bff"; ctx.shadowBlur = cell * 0.35;
+  ctx.strokeStyle = shown ? "#7ef0c4" : "#cfc6ff";
+  ctx.shadowColor = shown ? "#2ee6a6" : "#8b7bff"; ctx.shadowBlur = cell * 0.35;
   ctx.lineWidth = Math.max(2.5, cell / 9);
   ctx.beginPath();
   for (const [e, v] of Object.entries(marks)) { if (v !== 1) continue; const [a, b] = seg(+e); ctx.moveTo(...a); ctx.lineTo(...b); }
@@ -585,7 +599,7 @@ function applyAct(id, act, stroke) {
   return true;
 }
 cv.addEventListener("pointerdown", (ev) => {
-  if (!puzzle || st?.phase !== "playing" || amSolved()) return;
+  if (!puzzle || st?.phase !== "playing" || locked()) return;
   const rect = cv.getBoundingClientRect();
   const id = hit(ev.clientX - rect.left, ev.clientY - rect.top, 0.6);
   if (id == null) return;
