@@ -2,6 +2,9 @@ import { DurableObject } from "cloudflare:workers";
 import { generate, verify, MIN_SIZE, MAX_SIZE } from "./puzzle.js";
 
 export const MAX_PLAYERS = 40;
+const GRACE_MS = 30 * 60e3;       // keep an empty room (and its puzzle) this long so reconnects resume
+const HOST_GRACE_MS = 8000;
+const log = (ev, d = {}) => console.log(JSON.stringify({ ev, ...d }));
 
 export class Room extends DurableObject {
   constructor(ctx, env) {
@@ -23,14 +26,15 @@ export class Room extends DurableObject {
       this.phase = d.phase; this.puzzle = d.puzzle; this.round = d.round;
       this.startedAt = d.startedAt; this.hostId = d.hostId; this.code = d.code || "";
       for (const p of d.players) this.players.set(p.id, { ...p, ws: null });
-      this.emptyAt = Date.now(); this.hostLeftAt = Date.now();
+      this.emptyAt = d.emptyAt || Date.now(); this.hostLeftAt = Date.now();
+      log("restore", { room: this.code, phase: this.phase, round: this.round, players: this.players.size, emptyForMs: Date.now() - this.emptyAt });
     });
   }
 
   persist() {
     this.ctx.storage.put("state", {
       phase: this.phase, puzzle: this.puzzle, round: this.round, startedAt: this.startedAt,
-      hostId: this.hostId, code: this.code,
+      hostId: this.hostId, code: this.code, emptyAt: this.emptyAt,
       players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, lines: p.lines, solvedAt: p.solvedAt, joinedAt: p.joinedAt })),
     }).catch(() => {});
   }
@@ -41,14 +45,16 @@ export class Room extends DurableObject {
   async alarm() {
     const online = [...this.players.values()].filter((p) => p.ws);
     if (!online.length) {
-      const left = 90000 - (Date.now() - this.emptyAt);
+      const left = GRACE_MS - (Date.now() - this.emptyAt);
       if (left > 1000) { this.setAlarmIn(left); return; }
+      log("cleanup", { room: this.code, phase: this.phase, round: this.round });
       this.players.clear(); this.phase = "lobby"; this.puzzle = null; this.hostId = null; this.lastPub = "";
       await this.ctx.storage.deleteAll();
       return;
     }
     if (!this.players.get(this.hostId)?.ws) {
       this.hostId = online[0].id;
+      log("host.reassign", { room: this.code, host: this.hostId.slice(0, 6) });
       this.persist();
       this.broadcast();
     }
@@ -85,6 +91,7 @@ export class Room extends DurableObject {
         const name = String(m.name || "익명").trim().slice(0, 12) || "익명";
         const existing = this.players.get(id);
         if (!existing && this.players.size >= MAX_PLAYERS) {
+          log("full", { room: this.code });
           server.send(JSON.stringify({ t: "full", max: MAX_PLAYERS }));
           server.close(1000, "full");
           return;
@@ -95,7 +102,8 @@ export class Room extends DurableObject {
         me.ws = server;
         this.players.set(id, me);
         const h = this.players.get(this.hostId);
-        if (!this.hostId || (!h?.ws && Date.now() - this.hostLeftAt > 8000)) this.hostId = id;
+        if (!this.hostId || (!h?.ws && Date.now() - this.hostLeftAt > HOST_GRACE_MS)) this.hostId = id;
+        log("join", { room: this.code, id: id.slice(0, 6), name, again: !!existing, phase: this.phase, round: this.round, online: [...this.players.values()].filter((p) => p.ws).length });
         server.send(JSON.stringify({ t: "hello", id }));
         this.broadcast();
         return;
@@ -103,6 +111,7 @@ export class Room extends DurableObject {
       switch (m.t) {
         case "start":
           if (me.id !== this.hostId) return;
+          log("start", { room: this.code, by: me.id.slice(0, 6), size: m.size, prevRound: this.round, players: this.players.size });
           this.start(m.size);
           break;
         case "progress":
@@ -127,15 +136,16 @@ export class Room extends DurableObject {
       }
     });
 
-    const leave = () => {
+    const leave = (ev) => {
       if (!me || me.ws !== server) return;
+      log("leave", { room: this.code, id: me.id.slice(0, 6), code: ev?.code, reason: ev?.reason, wasClean: ev?.wasClean, phase: this.phase, lines: me.lines });
       me.ws = null;
       // drop offline players unless they're mid-round with progress
       if (this.phase === "lobby" || me.solvedAt == null && me.lines === 0) this.players.delete(me.id);
       if (this.hostId === me.id) this.hostLeftAt = Date.now();
       const online = [...this.players.values()].filter((p) => p.ws).length;
-      if (!online) { this.emptyAt = Date.now(); this.persist(); this.setAlarmIn(90000); }
-      else if (!this.players.get(this.hostId)?.ws) this.setAlarmIn(8000);
+      if (!online) { this.emptyAt = Date.now(); this.persist(); this.setAlarmIn(GRACE_MS); }
+      else if (!this.players.get(this.hostId)?.ws) this.setAlarmIn(HOST_GRACE_MS);
       this.broadcast();
     };
     server.addEventListener("close", leave);

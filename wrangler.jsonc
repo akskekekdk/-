@@ -3,6 +3,7 @@
   "main": "src/worker.js",
   "compatibility_date": "2025-01-01",
   "assets": { "directory": "./public" },
+  "observability": { "enabled": true },
   "routes": [
     { "pattern": "dv1weeklymeeting.com", "custom_domain": true },
     { "pattern": "www.dv1weeklymeeting.com", "custom_domain": true }

@@ -80,6 +80,12 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 #dlg .box{width:min(86vw,300px);background:#161a26;border:1px solid var(--line);border-radius:14px;padding:20px 18px 16px;text-align:center;box-shadow:0 16px 50px #000b}
 #dlg p{margin:0 0 16px;font-size:15px;line-height:1.55;white-space:pre-line}
 #dlg .btns{display:flex;gap:8px}#dlg .btns button{flex:1}
+#logBtn{position:fixed;right:10px;bottom:4px;z-index:5;background:none;border:0;color:#6b7184;font-size:11px;font-weight:500;padding:2px 6px}
+#logDlg{display:none;position:fixed;inset:0;z-index:9100;background:#05060acc;align-items:center;justify-content:center;padding:16px}
+#logDlg.open{display:flex}
+#logDlg .box{width:min(94vw,760px);background:#161a26;border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+#logText{width:100%;height:min(60vh,460px);resize:none;background:#0d0f15;color:#cfd3e1;border:1px solid var(--line);border-radius:8px;padding:8px;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre}
+#logDlg .btns{display:flex;gap:8px;justify-content:flex-end}
 #cover{display:none;position:fixed;inset:0;z-index:9999;background:#000;cursor:pointer}
 #cover img{width:100%;height:100%;object-fit:contain;display:block}
 @media(max-width:760px){#stage{flex-direction:column}#tools{flex-direction:row;order:2;justify-content:center}#tools button{min-width:60px;padding:7px 6px}#game{flex-direction:column}#side{width:100%;height:26vh;border-left:0;border-top:1px solid var(--line)}#top .brand small{display:none}}
@@ -127,10 +133,27 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 </div>
 <div id="dlg"><div class="box"><p id="dlgMsg"></p><div class="btns"><button id="dlgNo">취소</button><button id="dlgYes" class="acc">확인</button></div></div></div>
 <div id="ver"></div>
+<button id="logBtn" title="디버그 기록 보기">로그</button>
+<div id="logDlg"><div class="box wide"><b>디버그 기록</b><textarea id="logText" readonly spellcheck="false"></textarea><div class="btns"><button id="logCopy">복사</button><button id="logClear">지우기</button><button id="logClose" class="acc">닫기</button></div></div></div>
 <div id="cover"><img src="/cover.png" alt=""></div>
 
 <script>
 const $ = (s) => document.querySelector(s);
+// ---- debug log (kept in localStorage; open it with the "로그" button) ----
+const LOG_KEY = "slLog";
+let logBuf = []; try { logBuf = JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); } catch {}
+function dbg(ev, data) {
+  logBuf.push({ t: new Date().toISOString().slice(5, 23).replace("T", " "), ev, ...data });
+  if (logBuf.length > 800) logBuf.splice(0, logBuf.length - 800);
+  try { localStorage.setItem(LOG_KEY, JSON.stringify(logBuf)); } catch {}
+}
+const mcount = () => Object.keys(marks).length;
+let lastKnown = 0, lastSig = "", verText = "", lastSyncAt = 0;
+addEventListener("error", (e) => dbg("js.error", { msg: String(e.message).slice(0, 120), at: (e.filename || "").split("/").pop() + ":" + e.lineno }));
+addEventListener("unhandledrejection", (e) => dbg("js.reject", { msg: String(e.reason).slice(0, 120) }));
+document.addEventListener("visibilitychange", () => dbg("visibility", { hidden: document.hidden }));
+addEventListener("pagehide", () => dbg("pagehide", { marks: mcount() }));
+
 // small in-page confirm window (instead of the browser's native dialog)
 function ask(msg, yes = "확인") {
   return new Promise((res) => {
@@ -150,8 +173,8 @@ const hId = (W, r, c) => r * W + c;
 const vId = (W, H, r, c) => (H + 1) * W + r * (W + 1) + c;
 const cellEdges = (W, H, r, c) => [hId(W, r, c), hId(W, r + 1, c), vId(W, H, r, c), vId(W, H, r, c + 1)];
 
-let pid = localStorage.getItem("slPid") || crypto.randomUUID();
-localStorage.setItem("slPid", pid);
+let pid = sessionStorage.getItem("slPid") || crypto.randomUUID();   // per tab: two tabs = two players
+sessionStorage.setItem("slPid", pid);
 $("#name").value = localStorage.getItem("slName") || "";
 let room = null, ws = null, st = null, puzzle = null, round = -1;
 let marks = {};            // edge -> 1 line, 2 x
@@ -220,6 +243,7 @@ function enter(code) {
 $("#create").onclick = () => enter(Math.random().toString(36).slice(2, 8));
 $("#join").onclick = () => enter($("#code").value);
 $("#back").onclick = () => {
+  dbg("room.leave", { marks: mcount() }); lastKnown = 0;
   const w = ws; room = null; ws = null; puzzle = null; st = null; round = -1;
   try { w?.close(); } catch {}
   undoStack.length = 0; redoStack.length = 0; marks = {};
@@ -231,15 +255,16 @@ $("#back").onclick = () => {
 function connect(name) {
   window.history.replaceState(null, "", "?room=" + room);
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?room=" + room);
-  ws.onopen = () => ws.send(JSON.stringify({ t: "join", id: pid, name }));
+  ws.onopen = () => { dbg("ws.open", { room }); ws.send(JSON.stringify({ t: "join", id: pid, name })); };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.t === "full") { room = null; sessionStorage.removeItem("slRoom"); $("#homeMsg").textContent = `방이 가득 찼습니다 (최대 ${m.max}명)`; $("#game").style.display = "none"; $("#home").style.display = "block"; return; }
-    if (m.t === "wrong") { flash("아직 정답이 아니에요. 규칙을 다시 확인하세요!"); return; }
+    if (m.t === "full") { dbg("ws.full"); room = null; sessionStorage.removeItem("slRoom"); $("#homeMsg").textContent = `방이 가득 찼습니다 (최대 ${m.max}명)`; $("#game").style.display = "none"; $("#home").style.display = "block"; return; }
+    if (m.t === "wrong") { dbg("submit.wrong"); flash("아직 정답이 아니에요. 규칙을 다시 확인하세요!"); return; }
     if (m.t === "state") onState(m);
   };
   const mine = ws;
-  ws.onclose = () => { if (room && ws === mine) { flash("연결 끊김 — 재접속 중…"); setTimeout(() => room && connect(name), 1500); } };
+  ws.onerror = () => dbg("ws.error");
+  ws.onclose = (e) => { dbg("ws.close", { code: e.code, reason: e.reason, clean: e.wasClean, willRetry: !!(room && ws === mine) }); if (room && ws === mine) { flash("연결 끊김 — 재접속 중…"); setTimeout(() => room && connect(name), 1500); } };
   $("#home").style.display = "none";
   $("#game").style.display = "flex";
   updateMode();
@@ -267,19 +292,20 @@ function undo() {
   const after = stroke.map(([id]) => [id, marks[id] || 0]);
   for (let k = stroke.length - 1; k >= 0; k--) { const [id, prev] = stroke[k]; if (prev) marks[id] = prev; else delete marks[id]; }
   redoStack.push({ stroke, after });
-  changed(false);
+  changed(false); dbg("undo", { marks: mcount(), left: undoStack.length });
 }
 function redo() {
   if (!puzzle || amSolved()) return;
   const r = redoStack.pop(); if (!r) return;
   for (const [id, v] of r.after) { if (v) marks[id] = v; else delete marks[id]; }
   undoStack.push(r.stroke);
-  changed(false);
+  changed(false); dbg("redo", { marks: mcount(), left: redoStack.length });
 }
 $("#tUndo").onclick = undo;
 $("#tReset").onclick = async () => {
   if (!puzzle || amSolved()) return;
   if (Object.keys(marks).length && !(await ask("모든 선과 ✕ 표시를\n지울까요?", "전체 지우기"))) return;
+  dbg("clear-all", { before: mcount() });
   marks = {}; undoStack.length = 0; redoStack.length = 0; changed(false);
 };
 let flashT;
@@ -290,11 +316,14 @@ const amSolved = () => myself()?.solvedAt != null;
 function updateMode() { $("#mode").textContent = `방 ${room || ""}` + (puzzle ? ` · ${puzzle.w}×${puzzle.h}` : ""); }
 
 function onState(m) {
+  const sig = `${m.phase}|${m.round}|${m.startedAt}|${m.hostId}`;
+  if (sig !== lastSig) { lastSig = sig; dbg("state", { phase: m.phase, round: m.round, mine: round, startedAt: m.startedAt, host: (m.hostId || "").slice(0, 6), me: pid.slice(0, 6), players: m.players.length, marks: mcount() }); }
   st = m; offset = m.now - Date.now();
   const host = m.hostId === pid;
   $("#start").style.display = $("#sizePick").style.display = host ? "" : "none";
   $("#start").textContent = m.phase === "lobby" ? "게임 시작" : "새 문제";
   if (m.phase === "playing" && m.round !== round) {
+    const before = mcount(), oldRound = round;
     round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; redoStack.length = 0; wasSolved = false; lastLines = -1;
     // same round after a page refresh: bring back this player's board
     try {
@@ -303,10 +332,16 @@ function onState(m) {
     } catch {}
     resize();
     changed(false);
+    dbg("round.new", { oldRound, newRound: m.round, marksBefore: before, marksAfter: mcount(), restored: mcount() > 0 });
   }
-  if (m.phase === "lobby") { puzzle = null; round = -1; }
+  if (m.phase === "lobby") { if (puzzle) dbg("lobby.reset", { hadPuzzle: true, marks: mcount() }); puzzle = null; round = -1; }
   updateMode();
   const me = myself();
+  // keep the server's line count in sync (e.g. after the server restarted and lost it)
+  if (m.phase === "playing" && puzzle && me && me.solvedAt == null) {
+    const ml = Object.values(marks).filter((v) => v === 1).length;
+    if (me.lines !== ml && Date.now() - lastSyncAt > 1500) { lastLines = ml; lastSyncAt = Date.now(); send({ t: "progress", lines: ml }); dbg("lines.resync", { server: me.lines, mine: ml }); }
+  }
   if (me?.solvedAt != null && !wasSolved) { wasSolved = true; flash("🎉 정답! " + fmt(me.solvedAt)); }
   $("#tUndo").disabled = !undoStack.length || amSolved();
   $("#count").textContent = `참가자 ${m.players.filter((p) => p.online).length} / ${m.max}`;
@@ -475,10 +510,11 @@ function saveLocal() {
 }
 function changed(checkSolve) {
   draw();
+  lastKnown = mcount();
   saveLocal();
   $("#tUndo").disabled = !undoStack.length;
   const lines = Object.values(marks).filter((v) => v === 1).length;
-  if (lines !== lastLines) { lastLines = lines; send({ t: "progress", lines }); }
+  if (lines !== lastLines) { lastLines = lines; lastSyncAt = Date.now(); send({ t: "progress", lines }); }
   if (checkSolve && isSolved()) send({ t: "submit", auto: true, edges: Object.entries(marks).filter(([, v]) => v === 1).map(([k]) => +k) });
 }
 
@@ -514,7 +550,7 @@ cv.addEventListener("pointermove", (ev) => {
   drag.last = id;
   if (applyAct(id, drag.act, drag.stroke)) changed(true);
 });
-const endDrag = () => { if (drag?.stroke.length) { undoStack.push(drag.stroke); redoStack.length = 0; $("#tUndo").disabled = false; saveLocal(); } drag = null; };
+const endDrag = () => { if (drag?.stroke.length) { undoStack.push(drag.stroke); redoStack.length = 0; $("#tUndo").disabled = false; saveLocal(); dbg("stroke", { segs: drag.stroke.length, marks: mcount() }); } drag = null; };
 cv.addEventListener("pointerup", endDrag);
 cv.addEventListener("pointercancel", endDrag);
 cv.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -525,12 +561,29 @@ setInterval(() => {
     $("#timer").textContent = fmt(me?.solvedAt != null ? me.solvedAt : Date.now() + offset - st.startedAt);
   } else $("#timer").textContent = "0:00";
 }, 250);
+// ---- debug log viewer ----
+function logText() {
+  const head = `# 슬리더링크 디버그 기록 ${verText} · 접속ID ${pid.slice(0, 6)} · ${navigator.userAgent.slice(0, 80)}\n`;
+  return head + logBuf.map(({ t, ev, ...r }) => `${t} ${ev}${Object.keys(r).length ? " " + JSON.stringify(r) : ""}`).join("\n");
+}
+$("#logBtn").onclick = () => { const ta = $("#logText"); ta.value = logText(); $("#logDlg").classList.add("open"); ta.scrollTop = ta.scrollHeight; };
+$("#logClose").onclick = () => $("#logDlg").classList.remove("open");
+$("#logClear").onclick = () => { logBuf = []; try { localStorage.removeItem(LOG_KEY); } catch {} $("#logText").value = logText(); };
+$("#logCopy").onclick = async () => {
+  const ta = $("#logText"); ta.select();
+  try { await navigator.clipboard.writeText(ta.value); } catch { document.execCommand("copy"); }
+  $("#logCopy").textContent = "복사됨!"; setTimeout(() => $("#logCopy").textContent = "복사", 1500);
+};
+$("#logDlg").onclick = (e) => { if (e.target === $("#logDlg")) $("#logDlg").classList.remove("open"); };
+addEventListener("keydown", (e) => { if (e.key === "Escape") $("#logDlg").classList.remove("open"); });
+
 // ---- idle auto-disconnect: no input for 2 hours -> leave the room (saves server time) ----
 const IDLE_MS = 2 * 3600e3;
 let lastInput = Date.now();
 for (const ev of ["pointerdown", "pointermove", "keydown", "touchstart", "wheel"]) addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true });
 async function checkIdle() {
   if (!room || !ws || Date.now() - lastInput < IDLE_MS) return;
+  dbg("idle.disconnect");
   const code = room, w = ws;
   room = null; ws = null;               // stops the auto-reconnect
   try { w.close(); } catch {}
@@ -538,6 +591,7 @@ async function checkIdle() {
   else $("#back").onclick();
 }
 setInterval(checkIdle, 30000);
+setInterval(() => { const n = mcount(); if (n !== lastKnown) { dbg("marks.UNEXPECTED", { from: lastKnown, to: n }); lastKnown = n; } }, 1000);
 
 resize();
 
@@ -547,14 +601,17 @@ resize();
   if (saved && (!q || q.toUpperCase() === saved) && $("#name").value.trim()) enter(saved);
 }
 
+{ let sv = null; try { sv = JSON.parse(sessionStorage.getItem("slSave") || "null"); } catch {}
+  dbg("load", { room: sessionStorage.getItem("slRoom"), saved: sv ? { startedAt: sv.startedAt, marks: Object.keys(sv.marks || {}).length } : null, me: pid.slice(0, 6) }); }
+
 fetch("/version.json", { cache: "no-store" }).then((r) => r.json()).then((v) => {
-  $("#ver").textContent = `${v.version} · ${v.date}` + (v.note ? ` · ${v.note}` : "");
+  verText = v.version; $("#ver").textContent = `${v.version} · ${v.date}` + (v.note ? ` · ${v.note}` : "");
 }).catch(() => {});
 
 // Space: toggle full-screen cover image (Space / Esc / click to close). Ignored while typing in an input.
 const cover = $("#cover");
 addEventListener("keydown", (e) => {
-  if ($("#dlg").classList.contains("open")) return;
+  if ($("#dlg").classList.contains("open") || $("#logDlg").classList.contains("open")) return;
   // 1 = undo (same as Ctrl+Z), 2 = redo (same as Ctrl+Shift+Z)
   if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "1" || e.key === "2")) {
     if (e.target.tagName === "INPUT" || $("#game").style.display === "none") return;
