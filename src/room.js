@@ -19,6 +19,7 @@ export class Room extends DurableObject {
     this.lastPub = "";
     this.emptyAt = 0;
     this.hostLeftAt = 0;
+    this.chat = [];   // recent chat messages (memory only)
     // survive Durable Object eviction (e.g. everyone refreshes at once)
     ctx.blockConcurrencyWhile(async () => {
       const d = await ctx.storage.get("state");
@@ -48,7 +49,7 @@ export class Room extends DurableObject {
       const left = GRACE_MS - (Date.now() - this.emptyAt);
       if (left > 1000) { this.setAlarmIn(left); return; }
       log("cleanup", { room: this.code, phase: this.phase, round: this.round });
-      this.players.clear(); this.phase = "lobby"; this.puzzle = null; this.hostId = null; this.lastPub = "";
+      this.players.clear(); this.phase = "lobby"; this.puzzle = null; this.hostId = null; this.lastPub = ""; this.chat = [];
       await this.ctx.storage.deleteAll();
       return;
     }
@@ -105,6 +106,7 @@ export class Room extends DurableObject {
         if (!this.hostId || (!h?.ws && Date.now() - this.hostLeftAt > HOST_GRACE_MS)) this.hostId = id;
         log("join", { room: this.code, id: id.slice(0, 6), name, again: !!existing, phase: this.phase, round: this.round, online: [...this.players.values()].filter((p) => p.ws).length });
         server.send(JSON.stringify({ t: "hello", id }));
+        server.send(JSON.stringify({ t: "chatlog", msgs: this.chat }));
         this.broadcast();
         return;
       }
@@ -130,6 +132,19 @@ export class Room extends DurableObject {
             if (!m.auto) server.send(JSON.stringify({ t: "wrong" }));
           }
           break;
+        case "chat": {
+          const now = Date.now();
+          if (now - (me.lastChat || 0) < 700) return;           // rate limit
+          const text = String(m.text ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 200);
+          if (!text) return;
+          me.lastChat = now;
+          const msg = { t: "chat", p: me.id.slice(0, 8), n: me.name, x: text, at: now };
+          this.chat.push(msg);
+          if (this.chat.length > 60) this.chat.shift();
+          const out = JSON.stringify(msg);
+          for (const pl of this.players.values()) { try { pl.ws?.send(out); } catch {} }
+          break;
+        }
         case "lobby":
           if (me.id === this.hostId) { this.phase = "lobby"; this.puzzle = null; this.broadcast(); }
           break;

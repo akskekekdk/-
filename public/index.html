@@ -68,7 +68,15 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 #tools button b{font-size:18px;line-height:1}
 #tools button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 #msg{min-height:20px;font-size:14px;color:#ffb454;margin-top:6px}
-#side{width:250px;background:var(--panel);border-left:1px solid var(--line);padding:12px;overflow:auto}
+#side{width:250px;background:var(--panel);border-left:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+#plist{flex:0 1 auto;max-height:42%;overflow:auto}
+#chat{flex:1;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--line);padding-top:10px}
+#chatLog{flex:1;min-height:0;overflow:auto;font-size:13px;line-height:1.45;display:flex;flex-direction:column;gap:4px;word-break:break-word}
+.cm b{color:#cfc6ff;margin-right:6px;font-weight:600}.cm.me b{color:#ff9aa8}
+.cm.sys{color:var(--mut);font-size:12px}
+#chatForm{display:flex;gap:6px;margin-top:8px}
+#chatForm input{flex:1;min-width:0;padding:8px 10px;font-size:13px}
+#chatForm button{padding:8px 10px;font-size:13px}
 #side h3{margin:0 0 8px;font-size:13px;color:var(--mut)}
 .p{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-size:14px;position:relative;overflow:hidden;margin-bottom:3px;background:#1b1f2b}
 .p .bar{position:absolute;left:0;top:0;bottom:0;background:#e8405a33;z-index:0}
@@ -80,7 +88,7 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 #dlg .box{width:min(86vw,300px);background:#161a26;border:1px solid var(--line);border-radius:14px;padding:20px 18px 16px;text-align:center;box-shadow:0 16px 50px #000b}
 #dlg p{margin:0 0 16px;font-size:15px;line-height:1.55;white-space:pre-line}
 #dlg .btns{display:flex;gap:8px}#dlg .btns button{flex:1}
-#logBtn{position:fixed;right:10px;bottom:4px;z-index:5;background:none;border:0;color:#6b7184;font-size:11px;font-weight:500;padding:2px 6px}
+#logBtn{position:fixed;left:222px;bottom:4px;z-index:5;background:none;border:0;color:#6b7184;font-size:11px;font-weight:500;padding:2px 6px}
 #logDlg{display:none;position:fixed;inset:0;z-index:9100;background:#05060acc;align-items:center;justify-content:center;padding:16px}
 #logDlg.open{display:flex}
 #logDlg .box{width:min(94vw,760px);background:#161a26;border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
@@ -88,7 +96,7 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 #logDlg .btns{display:flex;gap:8px;justify-content:flex-end}
 #cover{display:none;position:fixed;inset:0;z-index:9999;background:#000;cursor:pointer}
 #cover img{width:100%;height:100%;object-fit:contain;display:block}
-@media(max-width:760px){#stage{flex-direction:column}#tools{flex-direction:row;order:2;justify-content:center}#tools button{min-width:60px;padding:7px 6px}#game{flex-direction:column}#side{width:100%;height:26vh;border-left:0;border-top:1px solid var(--line)}#top .brand small{display:none}}
+@media(max-width:760px){#side{flex-direction:row}#plist{width:42%;max-height:none}#chat{border-top:0;border-left:1px solid var(--line);padding:0 0 0 10px}#stage{flex-direction:column}#tools{flex-direction:row;order:2;justify-content:center}#tools button{min-width:60px;padding:7px 6px}#game{flex-direction:column}#side{width:100%;height:34vh;border-left:0;border-top:1px solid var(--line)}#top .brand small{display:none}}
 </style>
 </head>
 <body>
@@ -129,7 +137,14 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
       <div id="msg"></div>
     </div>
   </div>
-  <div id="side"><h3 id="count">참가자</h3><div id="list"></div></div>
+  <div id="side">
+    <div id="plist"><h3 id="count">참가자</h3><div id="list"></div></div>
+    <div id="chat">
+      <h3>채팅</h3>
+      <div id="chatLog"></div>
+      <form id="chatForm" autocomplete="off"><input id="chatInput" maxlength="200" placeholder="메시지 입력 후 Enter"><button type="submit">전송</button></form>
+    </div>
+  </div>
 </div>
 <div id="dlg"><div class="box"><p id="dlgMsg"></p><div class="btns"><button id="dlgNo">취소</button><button id="dlgYes" class="acc">확인</button></div></div></div>
 <div id="ver"></div>
@@ -261,6 +276,8 @@ function connect(name) {
     if (m.t === "full") { dbg("ws.full"); room = null; sessionStorage.removeItem("slRoom"); $("#homeMsg").textContent = `방이 가득 찼습니다 (최대 ${m.max}명)`; $("#game").style.display = "none"; $("#home").style.display = "block"; return; }
     if (m.t === "wrong") { dbg("submit.wrong"); flash("아직 정답이 아니에요. 규칙을 다시 확인하세요!"); return; }
     if (m.t === "state") onState(m);
+    if (m.t === "chatlog") { $("#chatLog").innerHTML = ""; for (const c of m.msgs) addChat(c); }
+    if (m.t === "chat") addChat(m);
   };
   const mine = ws;
   ws.onerror = () => dbg("ws.error");
@@ -269,6 +286,24 @@ function connect(name) {
   $("#game").style.display = "flex";
   updateMode();
 }
+function addChat(c) {
+  const log = $("#chatLog"), near = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  const d = document.createElement("div");
+  d.className = "cm" + (c.p === pid.slice(0, 8) ? " me" : "");
+  const b = document.createElement("b"); b.textContent = c.n;
+  d.append(b, document.createTextNode(c.x));
+  log.appendChild(d);
+  while (log.children.length > 80) log.firstChild.remove();
+  if (near || d.classList.contains("me")) log.scrollTop = log.scrollHeight;
+}
+let lastChatAt = 0;
+$("#chatForm").onsubmit = (e) => {
+  e.preventDefault();
+  const i = $("#chatInput"), text = i.value.trim();
+  if (!text || Date.now() - lastChatAt < 800) return;   // too fast: keep the text in the box
+  lastChatAt = Date.now();
+  send({ t: "chat", text }); i.value = "";
+};
 const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 $("#copy").onclick = () => { navigator.clipboard?.writeText(location.href); flash("링크 복사됨!"); };
 $("#start").onclick = async () => {
