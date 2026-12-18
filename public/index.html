@@ -115,7 +115,7 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
           <button id="tPen" class="on"><b>✎</b>펜</button>
           <button id="tErase"><b>⌫</b>지우개</button>
           <button id="tMark"><b>✕</b>마커</button>
-          <button id="tUndo" disabled><b>↶</b>되돌리기</button>
+          <button id="tUndo" disabled title="되돌리기 (Ctrl+Z / 1)"><b>↶</b>되돌리기</button>
           <button id="tReset"><b>🗑</b>전체 지우기</button>
         </div>
         <div id="wrap"><canvas id="cv"></canvas><div id="wait"><div id="waitBoard"></div><div id="waitTitle"></div><div id="waitSub"></div></div></div>
@@ -555,6 +555,13 @@ fetch("/version.json", { cache: "no-store" }).then((r) => r.json()).then((v) => 
 const cover = $("#cover");
 addEventListener("keydown", (e) => {
   if ($("#dlg").classList.contains("open")) return;
+  // 1 = undo (same as Ctrl+Z), 2 = redo (same as Ctrl+Shift+Z)
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "1" || e.key === "2")) {
+    if (e.target.tagName === "INPUT" || $("#game").style.display === "none") return;
+    e.preventDefault();
+    if (e.key === "1") undo(); else redo();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase())) {
     if (e.target.tagName === "INPUT" || $("#game").style.display === "none") return;
     e.preventDefault();
