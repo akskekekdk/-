@@ -61,8 +61,8 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 #waitBoard .dot{fill:#6f68b8;animation:pulse 3s ease-in-out infinite}
 @keyframes drawLoop{0%{stroke-dashoffset:var(--L);opacity:1}55%{stroke-dashoffset:0;opacity:1}88%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
 @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
-#stage{flex:1;min-height:0;width:100%;display:flex;gap:12px;align-items:stretch}
-#stage #wrap{flex:1;min-width:0}
+#stage{flex:1;min-height:0;width:100%;display:flex;gap:12px;align-items:center;justify-content:center}
+#stage #wrap{flex:none;width:auto;min-width:0}
 #tools{display:flex;flex-direction:column;justify-content:center;gap:8px}
 #tools button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:72px;padding:8px 10px;font-size:12px}
 #tools button b{font-size:18px;line-height:1}
@@ -356,9 +356,11 @@ function updateWait() {
 const cv = $("#cv"), ctx = cv.getContext("2d");
 let cell = 40, pad = 24;
 function resize() {
-  const wrap = $("#wrap");
+  const stage = $("#stage"), tools = $("#tools");
+  const col = getComputedStyle(stage).flexDirection === "column";
   const W = puzzle ? puzzle.w : 8, H = puzzle ? puzzle.h : 8;
-  const availW = wrap.clientWidth - 8, availH = wrap.clientHeight - 8;
+  const availW = stage.clientWidth - (col ? 0 : tools.offsetWidth + 12) - 8;
+  const availH = stage.clientHeight - (col ? tools.offsetHeight + 12 : 0) - 8;
   cell = Math.max(18, Math.min(64, Math.floor(Math.min(availW, availH) / (Math.max(W, H) + 1))));
   pad = Math.round(cell * 0.6);
   const dpr = window.devicePixelRatio || 1;
