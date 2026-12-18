@@ -4,6 +4,7 @@ import { generate, verify, MIN_SIZE, MAX_SIZE } from "./puzzle.js";
 export const MAX_PLAYERS = 40;
 const GRACE_MS = 30 * 60e3;       // keep an empty room (and its puzzle) this long so reconnects resume
 const HOST_GRACE_MS = 8000;
+const PRUNE_MS = 120000;          // an unsolved player who stays offline this long disappears from the list
 const log = (ev, d = {}) => console.log(JSON.stringify({ ev, ...d }));
 
 export class Room extends DurableObject {
@@ -26,7 +27,7 @@ export class Room extends DurableObject {
       if (!d) return;
       this.phase = d.phase; this.puzzle = d.puzzle; this.round = d.round;
       this.startedAt = d.startedAt; this.hostId = d.hostId; this.code = d.code || "";
-      for (const p of d.players) this.players.set(p.id, { ...p, ws: null });
+      for (const p of d.players) this.players.set(p.id, { ...p, ws: null, offlineAt: p.offlineAt || Date.now() });
       this.emptyAt = d.emptyAt || Date.now(); this.hostLeftAt = Date.now();
       log("restore", { room: this.code, phase: this.phase, round: this.round, players: this.players.size, emptyForMs: Date.now() - this.emptyAt });
     });
@@ -36,29 +37,44 @@ export class Room extends DurableObject {
     this.ctx.storage.put("state", {
       phase: this.phase, puzzle: this.puzzle, round: this.round, startedAt: this.startedAt,
       hostId: this.hostId, code: this.code, emptyAt: this.emptyAt,
-      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, lines: p.lines, solvedAt: p.solvedAt, joinedAt: p.joinedAt })),
+      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, lines: p.lines, solvedAt: p.solvedAt, joinedAt: p.joinedAt, offlineAt: p.offlineAt })),
     }).catch(() => {});
   }
 
   setAlarmIn(ms) { this.ctx.storage.setAlarm(Date.now() + ms).catch(() => {}); }
 
-  // keep the room (and the host seat) for a short while so a page refresh resumes seamlessly
+  // one alarm serves three timers: host seat grace, offline-player pruning, empty-room cleanup
+  scheduleAlarm() {
+    const now = Date.now();
+    const online = [...this.players.values()].filter((p) => p.ws).length;
+    let at = Infinity;
+    if (!online) at = Math.min(at, this.emptyAt + GRACE_MS);
+    else if (!this.players.get(this.hostId)?.ws) at = Math.min(at, this.hostLeftAt + HOST_GRACE_MS);
+    for (const p of this.players.values()) if (!p.ws && p.solvedAt == null) at = Math.min(at, (p.offlineAt || now) + PRUNE_MS);
+    if (at < Infinity) this.ctx.storage.setAlarm(Math.max(at, now + 500)).catch(() => {});
+  }
+
   async alarm() {
+    const now = Date.now();
+    let changed = false;
+    for (const [id, p] of this.players) {
+      if (!p.ws && p.solvedAt == null && now - (p.offlineAt || 0) >= PRUNE_MS) { this.players.delete(id); changed = true; log("prune", { room: this.code, id: id.slice(0, 6) }); }
+    }
     const online = [...this.players.values()].filter((p) => p.ws);
     if (!online.length) {
-      const left = GRACE_MS - (Date.now() - this.emptyAt);
-      if (left > 1000) { this.setAlarmIn(left); return; }
-      log("cleanup", { room: this.code, phase: this.phase, round: this.round });
-      this.players.clear(); this.phase = "lobby"; this.puzzle = null; this.hostId = null; this.lastPub = ""; this.chat = [];
-      await this.ctx.storage.deleteAll();
-      return;
-    }
-    if (!this.players.get(this.hostId)?.ws) {
+      if (now - this.emptyAt >= GRACE_MS) {
+        log("cleanup", { room: this.code, phase: this.phase, round: this.round });
+        this.players.clear(); this.phase = "lobby"; this.puzzle = null; this.hostId = null; this.lastPub = ""; this.chat = [];
+        await this.ctx.storage.deleteAll();
+        return;
+      }
+    } else if (!this.players.get(this.hostId)?.ws) {
       this.hostId = online[0].id;
       log("host.reassign", { room: this.code, host: this.hostId.slice(0, 6) });
-      this.persist();
-      this.broadcast();
+      changed = true;
     }
+    if (changed) { this.persist(); this.broadcast(); }
+    this.scheduleAlarm();
   }
 
   publish() {
@@ -91,7 +107,7 @@ export class Room extends DurableObject {
         const id = String(m.id || "").slice(0, 40) || crypto.randomUUID();
         const name = String(m.name || "익명").trim().slice(0, 12) || "익명";
         const existing = this.players.get(id);
-        if (!existing && this.players.size >= MAX_PLAYERS) {
+        if (!existing && [...this.players.values()].filter((p) => p.ws).length >= MAX_PLAYERS) {
           log("full", { room: this.code });
           server.send(JSON.stringify({ t: "full", max: MAX_PLAYERS }));
           server.close(1000, "full");
@@ -101,6 +117,7 @@ export class Room extends DurableObject {
         me = existing || { id, lines: 0, solvedAt: null, joinedAt: Date.now() };
         me.name = name;
         me.ws = server;
+        me.offlineAt = 0;
         this.players.set(id, me);
         const h = this.players.get(this.hostId);
         if (!this.hostId || (!h?.ws && Date.now() - this.hostLeftAt > HOST_GRACE_MS)) this.hostId = id;
@@ -141,7 +158,8 @@ export class Room extends DurableObject {
           const msg = { t: "chat", p: me.id.slice(0, 8), n: me.name, x: text, at: now };
           this.chat.push(msg);
           if (this.chat.length > 60) this.chat.shift();
-          const out = JSON.stringify(msg);
+          log("chat", { room: this.code, id: me.id.slice(0, 6), len: text.length, online: [...this.players.values()].filter((p) => p.ws).length });
+          const out = JSON.stringify({ ...msg, k: String(m.k ?? "").slice(0, 12) });
           for (const pl of this.players.values()) { try { pl.ws?.send(out); } catch {} }
           break;
         }
@@ -158,9 +176,10 @@ export class Room extends DurableObject {
       // drop offline players unless they're mid-round with progress
       if (this.phase === "lobby" || me.solvedAt == null && me.lines === 0) this.players.delete(me.id);
       if (this.hostId === me.id) this.hostLeftAt = Date.now();
+      me.offlineAt = Date.now();
       const online = [...this.players.values()].filter((p) => p.ws).length;
-      if (!online) { this.emptyAt = Date.now(); this.persist(); this.setAlarmIn(GRACE_MS); }
-      else if (!this.players.get(this.hostId)?.ws) this.setAlarmIn(HOST_GRACE_MS);
+      if (!online) { this.emptyAt = Date.now(); this.persist(); }
+      this.scheduleAlarm();
       this.broadcast();
     };
     server.addEventListener("close", leave);
@@ -176,7 +195,7 @@ export class Room extends DurableObject {
     this.phase = "playing";
     this.round++;
     this.startedAt = Date.now();
-    for (const p of this.players.values()) { p.lines = 0; p.solvedAt = null; }
+    for (const [id, p] of this.players) { if (!p.ws) this.players.delete(id); else { p.lines = 0; p.solvedAt = null; } }
     this.persist();
     this.broadcast();
   }

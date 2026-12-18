@@ -26,7 +26,7 @@ input{background:#1b1f2b;color:#fff;border:1px solid var(--line);border-radius:8
 .room .m{flex:1;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .room .s{font-size:12px;color:#7be08f;white-space:nowrap}.room .s.go{color:#ffb454}
 .empty{color:var(--mut);font-size:13px;text-align:center;padding:10px}
-#game{display:none;height:100vh}
+#game{display:none;height:100vh;height:100dvh}
 #main{flex:1;display:flex;flex-direction:column;min-width:0;height:100%}
 #top{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:#0b0d12cc}
 #top .brand{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap}
@@ -73,6 +73,7 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 #chat{flex:1;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--line);padding-top:10px}
 #chatLog{flex:1;min-height:0;overflow:auto;font-size:13px;line-height:1.45;display:flex;flex-direction:column;gap:4px;word-break:break-word}
 .cm b{color:#cfc6ff;margin-right:6px;font-weight:600}.cm.me b{color:#ff9aa8}
+.cm.pending{opacity:.55}.cm.fail{color:#ff8a8a}
 .cm.sys{color:var(--mut);font-size:12px}
 #chatForm{display:flex;gap:6px;margin-top:8px}
 #chatForm input{flex:1;min-width:0;padding:8px 10px;font-size:13px}
@@ -188,8 +189,8 @@ const hId = (W, r, c) => r * W + c;
 const vId = (W, H, r, c) => (H + 1) * W + r * (W + 1) + c;
 const cellEdges = (W, H, r, c) => [hId(W, r, c), hId(W, r + 1, c), vId(W, H, r, c), vId(W, H, r, c + 1)];
 
-let pid = sessionStorage.getItem("slPid") || crypto.randomUUID();   // per tab: two tabs = two players
-sessionStorage.setItem("slPid", pid);
+let pid = localStorage.getItem("slPid") || crypto.randomUUID();   // per device: a refresh keeps the same player
+localStorage.setItem("slPid", pid);
 $("#name").value = localStorage.getItem("slName") || "";
 let room = null, ws = null, st = null, puzzle = null, round = -1;
 let marks = {};            // edge -> 1 line, 2 x
@@ -277,32 +278,52 @@ function connect(name) {
     if (m.t === "wrong") { dbg("submit.wrong"); flash("아직 정답이 아니에요. 규칙을 다시 확인하세요!"); return; }
     if (m.t === "state") onState(m);
     if (m.t === "chatlog") { $("#chatLog").innerHTML = ""; for (const c of m.msgs) addChat(c); }
-    if (m.t === "chat") addChat(m);
+    if (m.t === "chat") {
+      dbg("chat.recv", { from: m.p, k: m.k });
+      const pc = m.k && pendingChat.get(m.k);
+      if (pc) { clearTimeout(pc.timer); pc.el.remove(); pendingChat.delete(m.k); }
+      addChat(m);
+    }
   };
   const mine = ws;
   ws.onerror = () => dbg("ws.error");
-  ws.onclose = (e) => { dbg("ws.close", { code: e.code, reason: e.reason, clean: e.wasClean, willRetry: !!(room && ws === mine) }); if (room && ws === mine) { flash("연결 끊김 — 재접속 중…"); setTimeout(() => room && connect(name), 1500); } };
+  ws.onclose = (e) => {
+    dbg("ws.close", { code: e.code, reason: e.reason, clean: e.wasClean, willRetry: !!(room && ws === mine) });
+    if (e.reason === "replaced" && room && ws === mine) {          // the same player joined from another tab: don't fight over the seat
+      const code = room; room = null; ws = null;
+      ask("다른 화면(탭)에서 접속해서\n이 화면의 연결이 끊겼어요.\n여기서 다시 접속할까요?", "다시 접속").then((yes) => { if (yes) enter(code); else $("#back").onclick(); });
+      return;
+    }
+    if (room && ws === mine) { flash("연결 끊김 — 재접속 중…"); setTimeout(() => room && connect(name), 1500); } };
   $("#home").style.display = "none";
   $("#game").style.display = "flex";
   updateMode();
 }
-function addChat(c) {
+function addChat(c, pending) {
   const log = $("#chatLog"), near = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   const d = document.createElement("div");
-  d.className = "cm" + (c.p === pid.slice(0, 8) ? " me" : "");
+  d.className = "cm" + (c.p === pid.slice(0, 8) ? " me" : "") + (pending ? " pending" : "");
   const b = document.createElement("b"); b.textContent = c.n;
   d.append(b, document.createTextNode(c.x));
   log.appendChild(d);
   while (log.children.length > 80) log.firstChild.remove();
   if (near || d.classList.contains("me")) log.scrollTop = log.scrollHeight;
+  return d;
 }
+const pendingChat = new Map();   // nonce -> {el, timer}: messages shown locally until the server echoes them
 let lastChatAt = 0;
 $("#chatForm").onsubmit = (e) => {
   e.preventDefault();
   const i = $("#chatInput"), text = i.value.trim();
   if (!text || Date.now() - lastChatAt < 800) return;   // too fast: keep the text in the box
+  if (!ws || ws.readyState !== 1) { dbg("chat.send.blocked", { ws: ws ? ws.readyState : null }); flash("연결이 끊겨 있어요. 잠시 뒤 다시 보내 주세요."); return; }
   lastChatAt = Date.now();
-  send({ t: "chat", text }); i.value = "";
+  const k = Math.random().toString(36).slice(2, 8);
+  send({ t: "chat", text, k }); i.value = "";
+  const el = addChat({ p: pid.slice(0, 8), n: localStorage.getItem("slName") || "나", x: text }, true);
+  const timer = setTimeout(() => { el.classList.add("fail"); el.append(" ⚠ 전송 실패"); pendingChat.delete(k); dbg("chat.send.timeout", { k, ws: ws ? ws.readyState : null }); }, 4000);
+  pendingChat.set(k, { el, timer });
+  dbg("chat.send", { k, len: text.length });
 };
 const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 $("#copy").onclick = () => { navigator.clipboard?.writeText(location.href); flash("링크 복사됨!"); };
