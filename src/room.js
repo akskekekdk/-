@@ -130,7 +130,8 @@ export class Room extends DurableObject {
       }
       switch (m.t) {
         case "giveup":
-          if (this.phase !== "playing" || me.solvedAt != null || !this.puzzle?.solution) return;
+          if (this.phase !== "playing" || me.solvedAt != null) return;
+          if (!this.puzzle?.solution) { server.send(JSON.stringify({ t: "noanswer" })); return; }
           me.gaveUp = true; this.persist();
           log("giveup", { room: this.code, id: me.id.slice(0, 6), round: this.round });
           server.send(JSON.stringify({ t: "answer", round: this.round, edges: this.puzzle.solution }));
