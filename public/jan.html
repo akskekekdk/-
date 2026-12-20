@@ -380,6 +380,7 @@ function drawObj(o) {
   ctx.restore();
 }
 function drawScene(sc) {
+  if (!sc || !sc.sky) return;   // 옛 형식 데이터 방어
   // 하늘
   const night = sc.night, g = ctx.createLinearGradient(0, 0, 0, HORIZON);
   g.addColorStop(0, hs(sc.sky[0], night ? 45 : 60, night ? 12 : 62)); g.addColorStop(1, hs(sc.sky[0] + 10, night ? 40 : 55, night ? 28 : 82));
