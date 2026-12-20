@@ -1,0 +1,12 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>art lab</title><style>body{margin:0;background:#222}canvas{display:block}</style></head>
+<body><canvas id="c"></canvas>
+<script src="art/manifest.js"></script>
+<script>
+// 개발용 렌더 도구 (게임에서는 쓰이지 않음). tools/render.mjs 가 labRender 를 호출한다.
+window.labRender = function (cfg) {
+  var c = document.getElementById("c"), s = cfg.scale || 3, ctx = c.getContext("2d");
+  if (cfg.mode === "scene") { c.width = 960 * s; c.height = 640 * s; ctx.setTransform(s, 0, 0, s, 0, 0); ART.drawScene(ctx, cfg.scene); }
+  else { c.width = 320 * s; c.height = 320 * s; ctx.setTransform(s, 0, 0, s, 0, 0); ART.drawCell(ctx, { tpl: cfg.tpl, bgp: cfg.bgp, rect: { x: 0, y: 0, w: 320, h: 320 } }, cfg.objs); }
+  return true;
+};
+</script></body></html>
