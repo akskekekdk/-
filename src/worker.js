@@ -1,6 +1,7 @@
 import { Room } from "./room.js";
 import { Lobby } from "./lobby.js";
-export { Room, Lobby };
+import { Jan } from "./jan.js";
+export { Room, Lobby, Jan };
 
 export default {
   async fetch(request, env) {
@@ -15,6 +16,10 @@ export default {
       headers.set("x-room-code", code);
       const stub = env.ROOM.get(env.ROOM.idFromName(code));
       return stub.fetch(new Request(request, { headers }));
+    }
+    if (url.pathname === "/ws-jan") {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
+      return env.JAN.get(env.JAN.idFromName("jan")).fetch(request);
     }
     if (url.pathname === "/api/rooms") {
       const lobby = env.LOBBY.get(env.LOBBY.idFromName("main"));
