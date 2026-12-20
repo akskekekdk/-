@@ -1,4 +1,5 @@
 // 그림 확인용 렌더 도구.
+//   node tools/render.mjs big   <장면이름> <seed> <out.png> [scale=1.5]  큰 장면(960x640) 레이아웃 그대로
 //   node tools/render.mjs cell  <템플릿이름> <seed> <out.png> [scale=3]   칸 하나(320x320)를 scale 배로 그린다
 //   node tools/render.mjs chars <seed> <out.png> [scale=2]                 사람 견본(자세/옷/들고 있는 물건 여러 개)
 //   node tools/render.mjs scene <seed> <out.png> [scale=1.5] [mod]         6칸 전체(원본 또는 mod=변경본)
@@ -13,7 +14,12 @@ const { generateRound } = await import(pathToFileURL(root + "/src/spotgen.js").h
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const [mode, ...rest] = process.argv.slice(2);
 let cfg, out, scale;
-if (mode === "cell") {
+if (mode === "big") {
+  const [name, seed, o, sc] = rest; out = o; scale = +(sc || 1.5);
+  const tpl = TEMPLATES.find((t) => t.name === name); if (!tpl) throw new Error("no template " + name);
+  const r = rng(+seed || 1), h = helpers(r), L = tpl.layout(r, h);
+  cfg = { mode: "big", tpl: name, bgp: L.bgp || {}, objs: L.objs.map((o, i) => ({ h: 0, h2: 0, l: 52, v: 0, k: 0, p: 0, ...o, i })), scale };
+} else if (mode === "cell") {
   const [name, seed, o, sc] = rest; out = o; scale = +(sc || 3);
   const tpl = TEMPLATES.find((t) => t.name === name); if (!tpl) throw new Error("no template " + name);
   const r = rng(+seed || 1), h = helpers(r), L = tpl.layout(r, h);

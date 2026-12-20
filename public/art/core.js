@@ -38,6 +38,8 @@
     ART.rrect(ctx, -0.5 * u, -1.6 * u, 1.0 * u, 0.8 * u, 8); ART.fillInk(ctx, ART.hs(o.h, 55, o.l || 52), 1.5);
     ctx.beginPath(); ctx.arc(0, -1.95 * u, 0.36 * u, 0, 6.2832); ART.fillInk(ctx, "#e7b896", 1.5);
   };
+  // 동물(의인화) 임시 그림: animal.js 가 덮어쓴다
+  ART.types.animal = function (ctx, o) { ART.types.char(ctx, o); };
   ART.drawObj = function (ctx, o) {
     var fn = ART.types[o.t]; ctx.save(); ctx.translate(o.x, o.y);
     var info = ART.info[o.t]; if (o.f && !(info && info.noflip)) ctx.scale(-1, 1);
@@ -55,6 +57,10 @@
   };
   ART.cellRect = function (idx) { return { x: (idx % 3) * ART.CW, y: Math.floor(idx / 3) * ART.CH, w: ART.CW, h: ART.CH }; };
   ART.drawScene = function (ctx, sc) {
+    if (sc.big) {   // 큰 장면 하나(960x640): 칸 나누기 없음
+      ART.drawCell(ctx, { tpl: sc.cells[0].tpl, bgp: sc.cells[0].bgp, rect: { x: 0, y: 0, w: 960, h: 640 } }, sc.fg);
+      return;
+    }
     for (var i = 0; i < sc.cells.length; i++) {
       var cell = { tpl: sc.cells[i].tpl, bgp: sc.cells[i].bgp, rect: ART.cellRect(i) };
       ART.drawCell(ctx, cell, sc.fg.filter(function (o) { return o.c === i; }));

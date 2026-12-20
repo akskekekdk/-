@@ -6,6 +6,7 @@
 window.labRender = function (cfg) {
   var c = document.getElementById("c"), s = cfg.scale || 3, ctx = c.getContext("2d");
   if (cfg.mode === "scene") { c.width = 960 * s; c.height = 640 * s; ctx.setTransform(s, 0, 0, s, 0, 0); ART.drawScene(ctx, cfg.scene); }
+  else if (cfg.mode === "big") { c.width = 960 * s; c.height = 640 * s; ctx.setTransform(s, 0, 0, s, 0, 0); ART.drawCell(ctx, { tpl: cfg.tpl, bgp: cfg.bgp, rect: { x: 0, y: 0, w: 960, h: 640 } }, cfg.objs); }
   else { c.width = 320 * s; c.height = 320 * s; ctx.setTransform(s, 0, 0, s, 0, 0); ART.drawCell(ctx, { tpl: cfg.tpl, bgp: cfg.bgp, rect: { x: 0, y: 0, w: 320, h: 320 } }, cfg.objs); }
   return true;
 };
