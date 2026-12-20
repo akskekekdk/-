@@ -68,6 +68,8 @@ function makeDiffs(orig, meta, r) {
           const f = info(o.t); if (f.noflip) o.f = 0;
           const g = reg(o);
           if (!sep(g) || !inCell(g, ci)) continue;
+          // 이미 있는 물체와 겹치지 않는 빈자리에만 놓는다
+          if (mod.fg.some((q) => q.c === ci && info(q.t).diff !== false && dist(reg(q).x, reg(q).y, g.x, g.y) < (reg(q).r + g.r) * 0.62)) continue;
           o.c = ci; o.i = nextI++; mod.fg.push(o); regions.push(g); diffs.push({ kind, regions: [g] }); done = true; continue;
         }
         const cands = orig.fg.filter((o) => o.c === ci && !used.has(o.i) && info(o.t).diff !== false &&

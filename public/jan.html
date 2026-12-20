@@ -304,7 +304,18 @@ window.addEventListener("resize", sizeCanvas);
 if (window.ResizeObserver) new ResizeObserver(sizeCanvas).observe($("#cvBox"));
 
 /* ---- 장면 그리기: public/art/*.js (ART) 가 담당 ---- */
-function drawScene(sc) { if (sc && sc.cells) ART.drawScene(ctx, sc); }
+// 복잡한 장면은 한 번만 그려 두고(캐시) 매 프레임에는 이미지만 붙인다
+const sceneCache = new WeakMap();
+function drawScene(sc) {
+  if (!sc || !sc.cells) return;
+  let c = sceneCache.get(sc);
+  if (!c || c.w !== cv.width || c.h !== cv.height) {
+    const oc = document.createElement("canvas"); oc.width = cv.width; oc.height = cv.height;
+    const o = oc.getContext("2d"); o.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+    ART.drawScene(o, sc); c = { w: cv.width, h: cv.height, oc }; sceneCache.set(sc, c);
+  }
+  const m = ctx.getTransform(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c.oc, 0, 0); ctx.setTransform(m);
+}
 function watermark() {
   ctx.save(); ctx.globalCompositeOperation = "difference"; ctx.globalAlpha = 0.2; ctx.fillStyle = "#fff";
   ctx.font = "700 20px system-ui,sans-serif"; ctx.textBaseline = "middle";

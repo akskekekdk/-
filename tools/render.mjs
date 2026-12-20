@@ -21,7 +21,7 @@ if (mode === "cell") {
 } else if (mode === "chars") {
   const [seed, o, sc] = rest; out = o; scale = +(sc || 2);
   const r = rng(+seed || 1), h = helpers(r), items = ["none", "fish", "wok", "bag", "box", "cup", "bread", "phone", "basket", "tray", "newspaper", "none"];
-  const objs = []; for (let i = 0; i < 12; i++) objs.push({ ...h.char(40 + (i % 4) * 80, 130 + Math.floor(i / 4) * 95, 34, { p: i % 10, w: items[i % items.length], s: i % 6, k: 100 + i * 37 }), i });
+  const objs = []; for (let i = 0; i < 12; i++) objs.push({ ...h.char(40 + (i % 4) * 80, 106 + Math.floor(i / 4) * 100, i % 4 === 3 ? 34 : 43, { p: i % 10, w: items[i % items.length], s: i % 6, k: 100 + i * 37 }), i });
   cfg = { mode: "cell", tpl: "__sheet", bgp: {}, objs, scale };
 } else if (mode === "scene") {
   const [seed, o, sc, which] = rest; out = o; scale = +(sc || 1.5);
