@@ -10,10 +10,15 @@ jan.tryAdmin(adm, "0000"); eq(la(adm).ok, false, "bad pw");
 jan.tryAdmin(adm, "9537"); eq(la(adm).ok, true, "good pw");
 // 5번 틀리면 잠금
 const bad = mkws(); for (let i = 0; i < 6; i++) jan.tryAdmin(bad, "1"); eq(la(bad).ok, false, "lock"); eq(/많아요/.test(la(bad).msg), true, "lock msg"); 
+// 닫힌 방에는 들어갈 수 없다
+const CL = mkws(); let clMe = null; const fake = { send: (m) => CL.msgs.push(JSON.parse(m)) };
+eq(jan.s.open, false, "closed initially");
 const A = mkws(), B = mkws();
+jan.s.open = true;
 const pa = jan.doJoin(A, "a", "가"), pb = jan.doJoin(B, "b", "나");
 const cl = (p, ws, x, y) => { p.lastClick = 0; jan.click(p, { x, y }, (o) => ws.msgs.push(o)); };
 jan.adminMsg(adm, { t: "config", total: 2 });
+jan.s.open = false;
 jan.adminMsg(adm, { t: "start" }); eq(jan.s.phase, "idle", "start before open is ignored");
 jan.s.open = true;
 jan.adminMsg(adm, { t: "start" }); eq(jan.s.phase, "memorize", "memorize");
@@ -46,6 +51,9 @@ eq(jan.online(), 40, "cap 40"); eq(ws.filter((w) => w.msgs.some((m) => m.t === "
 // 닫으면 진행 중 라운드 중단
 jan.adminMsg(adm, { t: "reset" }); eq(jan.s.round, 0, "reset");
 jan.adminMsg(adm, { t: "start" }); jan.adminMsg(adm, { t: "open", value: false }); eq(jan.s.phase, "idle", "close aborts"); eq(jan.s.round, 0, "round restored");
+// 닫으면 모두 내보냄
+jan.adminMsg(adm, { t: "open", value: true }); const Z = mkws(); jan.doJoin(Z, "z", "제트");
+jan.adminMsg(adm, { t: "open", value: false }); eq(Z.closed, true, "kicked on close"); eq(Z.msgs.some((m) => m.t === "closed"), true, "closed msg"); eq(jan.online(), 0, "nobody online");
 // 저장/복원
 store.clear(); jan.persist(); await new Promise((r) => setTimeout(r, 10));
 const j2 = new Jan(ctx, {}); await new Promise((r) => setTimeout(r, 10)); eq(j2.players.size, jan.players.size, "restore players");

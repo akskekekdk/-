@@ -55,10 +55,9 @@ export class Jan {
         if (m.t !== "join") return;
         const id = clean(m.id, 40) || crypto.randomUUID();
         const name = clean(m.name, 12) || "익명";
-        if (!this.s.open) {
-          this.waiting.set(server, { id, name, cb: (p) => { me = p; } });
-          send({ t: "hello", id });
-          send(this.stateMsg());
+        if (!this.s.open) {                       // 관리자가 열기 전에는 입장 불가
+          send({ t: "closed" });
+          try { server.close(1000, "closed"); } catch {}
           return;
         }
         me = this.doJoin(server, id, name);
@@ -119,8 +118,10 @@ export class Jan {
         s.open = !!m.value;
         if (!s.open && (s.phase === "memorize" || s.phase === "find")) this.abort();
         log("open", { open: s.open });
-        if (s.open) {
-          for (const [w, { id, name, cb }] of [...this.waiting]) { this.waiting.delete(w); cb(this.doJoin(w, id, name)); }
+        if (!s.open) {                            // 닫으면 참가자는 모두 내보낸다(점수는 유지)
+          for (const p of this.players.values()) {
+            if (p.ws) { try { p.ws.send(JSON.stringify({ t: "closed" })); p.ws.close(1000, "closed"); } catch {} p.ws = null; p.offlineAt = Date.now(); }
+          }
         }
         this.persist(); this.broadcast();
         break;

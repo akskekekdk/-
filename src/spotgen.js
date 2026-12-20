@@ -21,14 +21,16 @@ const T = {
   tent:    { r: [48, 58], w: 0, vn: 4, rf: 1.4 },
   flower:  { r: [22, 30], w: 0, vn: 3, rf: 1.2 },
   sandcastle: { r: [22, 30], w: 0, vn: 3, rf: 1.15 },
+  table:   { r: [30, 38], w: 0, vn: 3, rf: 1.25 },
 };
 // 장면 종류(상황). back: 뒷줄에 늘어놓을 큰 물체, wt: 길 위 물체 비중
 const THEMES = {
-  market:   { back: "house", gr: [[15, 45], 18, 38], sea: false, far: [200, 260], wt: { person: 46, stall: 9, tree: 5, lamp: 4, crates: 6, barrel: 4, umbrella: 3, balloon: 3, sign: 4, cart: 4 } },
-  park:     { back: "tree",  gr: [[105, 130], 38, 36], sea: false, far: [110, 140], wt: { person: 40, tree: 14, bench: 10, lamp: 5, balloon: 5, flower: 9, umbrella: 4, cart: 4, sign: 3 } },
+  market:   { bunt: 1, back: "house", gr: [[15, 45], 18, 38], sea: false, far: [200, 260], wt: { person: 46, stall: 9, tree: 5, lamp: 4, crates: 6, barrel: 4, umbrella: 3, balloon: 3, sign: 4, cart: 4 } },
+  park:     { bunt: 1, back: "tree",  gr: [[105, 130], 38, 36], sea: false, far: [110, 140], wt: { person: 40, tree: 14, bench: 10, lamp: 5, balloon: 5, flower: 9, umbrella: 4, cart: 4, sign: 3 } },
   beach:    { back: "tent",  gr: [[38, 46], 55, 68], sea: true, far: null, wt: { person: 44, umbrella: 14, sandcastle: 8, balloon: 5, barrel: 3, cart: 4, sign: 3, crates: 4, bench: 3 } },
   station:  { back: "house", gr: [[210, 230], 8, 42], sea: false, far: [210, 240], wt: { person: 52, bench: 12, sign: 10, lamp: 6, crates: 6, cart: 6, balloon: 2, barrel: 2 } },
-  festival: { back: "tent",  gr: [[25, 40], 25, 40], sea: false, far: [250, 290], wheel: true, wt: { person: 44, stall: 8, balloon: 12, lamp: 7, cart: 6, sign: 5, barrel: 3, crates: 3, tree: 3, umbrella: 4 } },
+  festival: { bunt: 1, back: "tent",  gr: [[25, 40], 25, 40], sea: false, far: [250, 290], wheel: true, wt: { person: 44, stall: 8, balloon: 12, lamp: 7, cart: 6, sign: 5, barrel: 3, crates: 3, tree: 3, umbrella: 4 } },
+  cafe:     { bunt: 1, back: "house", gr: [[20, 40], 20, 46], sea: false, far: [190, 240], wt: { person: 38, table: 16, umbrella: 8, tree: 6, lamp: 5, flower: 8, sign: 4, bench: 4, cart: 4 } },
 };
 const THEME_NAMES = Object.keys(THEMES);
 
@@ -62,7 +64,7 @@ function sizeFor(r, t, y) {
   const [a, b] = T[t].r; return R1(rr(r, a, b));
 }
 function makeObj(r, i, t, x, y, rad) {
-  return { i, t, x: R1(x), y: R1(y), r: R1(rad), h: ri(r, 0, 359), h2: ri(r, 0, 359), l: ri(r, 46, 60), v: ri(r, 0, T[t].vn - 1), k: ri(r, 0, 15), f: r() < 0.5 ? 1 : 0 };
+  return { i, t, x: R1(x), y: R1(y), r: R1(rad), h: ri(r, 0, 359), h2: ri(r, 0, 359), l: ri(r, 46, 60), v: ri(r, 0, T[t].vn - 1), k: ri(r, 0, 127), p: t === "person" ? ri(r, 0, 7) : 0, f: r() < 0.5 ? 1 : 0 };
 }
 
 function makeScene(r, theme) {
@@ -73,8 +75,9 @@ function makeScene(r, theme) {
     sky: day ? [ri(r, 190, 215), ri(r, 30, 55)] : [ri(r, 250, 290), ri(r, 10, 35)],
     gr: [ri(r, th.gr[0][0], th.gr[0][1]), th.gr[1], th.gr[2]],
     sea: th.sea, wheel: th.wheel ? R1(rr(r, 120, 840)) : 0,
-    far: [], clouds: [], dots: [], fg: [],
+    far: [], clouds: [], dots: [], fg: [], bunt: [],
   };
+  if (th.bunt) for (let i = 0; i < ri(r, 2, 3); i++) sc.bunt.push({ x1: ri(r, -20, 200), x2: ri(r, 700, 980), y1: ri(r, 55, 140), y2: ri(r, 55, 140), sag: ri(r, 30, 70), h: ri(r, 0, 359) });
   if (th.far) for (let x = -20; x < W;) { const w = ri(r, 50, 110), h = ri(r, 90, 210); sc.far.push({ x, w, h, hue: ri(r, th.far[0], th.far[1]), win: ri(r, 0, 2) }); x += w - 6; }
   for (let i = 0; i < 6; i++) sc.clouds.push({ x: R1(rr(r, 0, W)), y: R1(rr(r, 20, 140)), r: R1(rr(r, 26, 50)) });
   for (let i = 0; i < 110; i++) sc.dots.push({ x: R1(rr(r, 0, W)), y: R1(rr(r, HORIZON + 5, H)), r: R1(rr(r, 2, 8)), d: ri(r, -10, 10) });
@@ -136,8 +139,10 @@ function makeDiffs(orig, r) {
         removed.add(o.i); regions.push(g); diffs.push({ kind, regions: [g] });
       } else if (kind === "variant") {
         if (!sep(g)) continue;
-        m.v = (o.v + ri(r, 1, T[o.t].vn - 1)) % T[o.t].vn;
-        regions.push(g); diffs.push({ kind, regions: [g] });
+        let note;
+        if (o.t === "person" && r() < 0.5) { m.p = (o.p + ri(r, 1, 7)) % 8; note = "자세가 바뀜"; }
+        else m.v = (o.v + ri(r, 1, T[o.t].vn - 1)) % T[o.t].vn;
+        regions.push(g); diffs.push({ kind, regions: [g], note });
       } else if (kind === "move") {
         const dx = (r() < 0.5 ? -1 : 1) * o.r * rr(r, 1.9, 3), dy = rr(r, -0.6, 0.6) * o.r;
         const o2 = { ...o, x: o.x + dx, y: o.y + dy }, g2 = reg(o2);
@@ -151,7 +156,7 @@ function makeDiffs(orig, r) {
     if (!done) return null;
   }
   mod.fg = mod.fg.filter((o) => !removed.has(o.i));
-  diffs.forEach((d) => { d.note = NOTE[d.kind]; });
+  diffs.forEach((d) => { d.note = d.note || NOTE[d.kind]; });
   shuffle(r, diffs);
   return { mod, diffs };
 }

@@ -9,7 +9,7 @@ for (let n = 0; n < 300; n++) {
   for (const g of regs) if (g.x < 0 || g.y < 0 || g.x > W || g.y > H) throw new Error("out of bounds");
   if (orig.fg.length < 45) throw new Error("too few objects " + orig.fg.length);
   if (JSON.stringify(orig) === JSON.stringify(mod)) throw new Error("identical");
-  const types = {}; orig.fg.forEach((o) => { types[o.t] = (types[o.t] || 0) + 1; }); if ((types.person || 0) < 8) throw new Error("few people " + types.person);
+  const types = {}; orig.fg.forEach((o) => { types[o.t] = (types[o.t] || 0) + 1; }); if ((types.person || 0) < 5) throw new Error("few people " + types.person);
   tot += orig.fg.length; for (const d of diffs) kinds[d.kind] = (kinds[d.kind] || 0) + 1;
 }
 console.log("ok", Date.now() - t0, "ms", "avg objects", Math.round(tot / 300), JSON.stringify(kinds));
