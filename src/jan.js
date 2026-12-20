@@ -16,7 +16,8 @@ export class Jan {
     this.memMs = this.fast ? 5000 : MEM_MS;
     this.findMs = this.fast ? 6000 : FIND_MS;
     this.pw = String(env.ADMIN_PW || "9537");
-    this.s = { open: false, total: 3, round: 0, phase: "idle", endsAt: 0, findStart: 0, orig: null, mod: null, diffs: null };
+    this.s = { open: false, total: 3, round: 0, phase: "idle", endsAt: 0, findStart: 0, orig: null, mod: null, diffs: null, paused: false, remain: 0, pausedAt: 0, scoreOn: true, scored: true };
+    this.af = new Set();        // 관리자가 직접 찾아본 정답(점수 없음)
     this.players = new Map();   // id -> player
     this.waiting = new Map();   // ws -> {id,name}  (방이 열리기 전에 접속한 사람)
     this.admins = new Set();
@@ -125,6 +126,22 @@ export class Jan {
         }
         this.persist(); this.broadcast();
         break;
+      case "click": this.adminClick(ws, m); break;
+      case "pause": this.pause(); break;
+      case "resume": this.resume(); break;
+      case "peek": if (s.diffs && (s.phase === "memorize" || s.phase === "find")) { try { ws.send(JSON.stringify({ t: "reveal", round: s.round, orig: s.orig, mod: s.mod, diffs: s.diffs, peek: true })); } catch {} } break;
+      case "peekoff": this.sendPhaseData(ws, null); break;
+      case "scoring":
+        if (s.phase === "idle" || s.phase === "memorize" || s.phase === "find") { s.scoreOn = !!m.value; log("scoring", { on: s.scoreOn }); this.persist(); this.broadcast(); }
+        break;
+      case "redo":
+        if (!s.open) break;
+        if (s.phase === "memorize" || s.phase === "find") { this.abort(); this.startRound(); log("redo"); }
+        else if (s.phase === "result" && s.round > 0) {
+          for (const p of this.players.values()) { if (p.last) { p.total -= p.last.score; p.timeSum -= p.lastTime || 0; p.last = null; p.lastTime = 0; } }
+          s.round--; s.phase = "idle"; this.startRound(); log("redo.result");
+        }
+        break;
       case "config":
         s.total = Math.max(Math.max(1, s.round), Math.min(30, Number(m.total) | 0 || s.total));
         this.persist(); this.broadcast();
@@ -141,7 +158,7 @@ export class Jan {
         if (s.phase === "result") { s.phase = "final"; this.persist(); this.broadcast(); }
         break;
       case "reset":
-        s.round = 0; s.phase = "idle"; s.orig = s.mod = s.diffs = null; s.endsAt = 0;
+        s.round = 0; s.phase = "idle"; s.paused = false; this.af.clear(); s.orig = s.mod = s.diffs = null; s.endsAt = 0;
         for (const [id, p] of this.players) {
           if (!p.ws) this.players.delete(id);
           else { p.total = 0; p.timeSum = 0; p.last = null; p.cap = 0; p.blur = 0; p.cur = { found: [], wrong: 0, lastHit: 0 }; }
@@ -158,7 +175,7 @@ export class Jan {
     const s = this.s;
     const g = generateRound();
     s.round++; s.phase = "memorize"; s.orig = g.orig; s.mod = g.mod; s.diffs = g.diffs;
-    s.endsAt = Date.now() + this.memMs; s.findStart = 0;
+    s.endsAt = Date.now() + this.memMs; s.findStart = 0; s.paused = false; s.scored = s.scoreOn; this.af.clear();
     for (const [id, p] of this.players) {
       if (!p.ws && p.total === 0 && !p.last) { this.players.delete(id); continue; }
       p.cur = { found: [], wrong: 0, lastHit: 0 };
@@ -171,7 +188,7 @@ export class Jan {
 
   toFind() {
     const s = this.s;
-    s.phase = "find"; s.endsAt = Date.now() + this.findMs; s.findStart = Date.now();
+    s.phase = "find"; s.endsAt = Date.now() + this.findMs; s.findStart = Date.now(); s.paused = false;
     this.sendAll({ t: "scene", round: s.round, kind: "mod", scene: s.mod });
     this.schedule(); this.persist(); this.broadcast();
   }
@@ -180,11 +197,12 @@ export class Jan {
     const s = this.s;
     for (const p of this.players.values()) {
       const found = p.cur.found.length, wrong = p.cur.wrong;
-      const score = Math.max(0, found - wrong);
-      p.total += score;
-      p.timeSum += found ? p.cur.lastHit : this.findMs;
+      const score = s.scoreOn ? Math.max(0, found - wrong) : 0;
+      const add = s.scoreOn ? (found ? p.cur.lastHit : this.findMs) : 0;
+      p.total += score; p.timeSum += add; p.lastTime = add;
       p.last = { found, wrong, score };
     }
+    s.scored = s.scoreOn; s.paused = false;
     s.phase = "result"; s.endsAt = 0;
     log("round.end", { round: s.round, top: this.ranked().slice(0, 3).map((p) => [p.name, p.total]) });
     this.sendAll({ t: "reveal", round: s.round, orig: s.orig, mod: s.mod, diffs: s.diffs });
@@ -193,11 +211,48 @@ export class Jan {
 
   abort() {
     const s = this.s;
-    s.round = Math.max(0, s.round - 1); s.phase = "idle"; s.endsAt = 0; s.orig = s.mod = s.diffs = null;
+    s.round = Math.max(0, s.round - 1); s.phase = "idle"; s.endsAt = 0; s.paused = false; this.af.clear(); s.orig = s.mod = s.diffs = null;
     for (const p of this.players.values()) p.cur = { found: [], wrong: 0, lastHit: 0 };
     this.sendAll({ t: "scene", round: s.round, kind: "none" });
     log("abort");
     this.schedule();
+  }
+
+  pause() {
+    const s = this.s;
+    if (s.paused || !(s.phase === "memorize" || s.phase === "find")) return;
+    s.paused = true; s.remain = Math.max(0, s.endsAt - Date.now()); s.pausedAt = Date.now(); s.endsAt = 0;
+    log("pause", { phase: s.phase, remain: s.remain });
+    this.schedule(); this.persist(); this.broadcast();
+  }
+
+  resume() {
+    const s = this.s;
+    if (!s.paused) return;
+    const now = Date.now();
+    s.paused = false; s.endsAt = now + s.remain;
+    if (s.phase === "find") s.findStart += now - s.pausedAt;
+    log("resume", { phase: s.phase });
+    this.schedule(); this.persist(); this.broadcast();
+  }
+
+  adminClick(ws, m) {
+    const s = this.s;
+    const send = (o) => { try { ws.send(JSON.stringify(o)); } catch {} };
+    if (s.phase !== "find" || !s.diffs) return;
+    const x = Number(m.x), y = Number(m.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    for (let i = 0; i < s.diffs.length; i++) {
+      for (const g of s.diffs[i].regions) {
+        if (Math.hypot(g.x - x, g.y - y) <= Math.max(g.r, 18) + HIT_TOL) {
+          if (this.af.has(i)) { send({ t: "dup", idx: i }); return; }
+          this.af.add(i);
+          send({ t: "hit", idx: i, found: this.af.size, regions: s.diffs[i].regions, note: s.diffs[i].note });
+          return;
+        }
+      }
+    }
+    send({ t: "miss", wrong: 0 });
   }
 
   schedule() {
@@ -216,7 +271,7 @@ export class Jan {
 
   click(p, m, send) {
     const s = this.s;
-    if (s.phase !== "find" || Date.now() > s.endsAt + 600) return;
+    if (s.phase !== "find" || s.paused || Date.now() > s.endsAt + 600) return;
     const now = Date.now();
     if (now - (p.lastClick || 0) < 120) return;
     p.lastClick = now;
@@ -260,7 +315,7 @@ export class Jan {
     const s = this.s;
     const showFound = s.phase === "find" || s.phase === "result" || s.phase === "final";
     return {
-      t: "state", open: s.open, total: s.total, round: s.round, phase: s.phase, endsAt: s.endsAt, now: Date.now(), max: MAX_PLAYERS, ndiff: NDIFF,
+      t: "state", open: s.open, total: s.total, round: s.round, phase: s.phase, endsAt: s.endsAt, paused: s.paused, remain: s.remain, scoreOn: s.scoreOn, scored: s.scored, now: Date.now(), max: MAX_PLAYERS, ndiff: NDIFF,
       players: this.ranked().map((p) => ({ id: p.id, name: p.name, total: p.total, online: !!p.ws,
         found: showFound ? p.cur.found.length : 0, last: s.phase === "result" || s.phase === "final" ? p.last : null })),
     };
@@ -295,6 +350,7 @@ export class Jan {
     else if ((s.phase === "result" || s.phase === "final") && s.mod) send({ t: "reveal", round: s.round, orig: s.orig, mod: s.mod, diffs: s.diffs });
     else send({ t: "scene", round: s.round, kind: "none" });
     if (p) send({ t: "mine", round: s.round, found: p.cur.found, wrong: p.cur.wrong });
+    else if (s.phase === "find") send({ t: "mine", round: s.round, found: [...this.af], wrong: 0 });
   }
 
   broadcast() {

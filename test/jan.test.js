@@ -45,6 +45,32 @@ jan.adminMsg(adm, { t: "skip" }); jan.adminMsg(adm, { t: "skip" });
 jan.adminMsg(adm, { t: "start" }); eq(jan.s.round, 2, "no round 3 (total 2)");
 jan.adminMsg(adm, { t: "final" }); eq(jan.s.phase, "final", "final");
 eq(jan.ranked()[0].id, "a", "winner a");
+// ---- 관리자 도구: 일시정지/정답지/직접 찾기/라운드 다시/점수 반영 ----
+jan.adminMsg(adm, { t: "open", value: true });
+const P = mkws(); const pp = jan.doJoin(P, "pp", "피"); jan.adminMsg(adm, { t: "reset" });
+jan.adminMsg(adm, { t: "config", total: 5 });
+jan.adminMsg(adm, { t: "start" }); eq(jan.s.round, 1, "r1");
+jan.adminMsg(adm, { t: "pause" }); eq(jan.s.paused, true, "paused"); eq(jan.s.endsAt, 0, "endsAt cleared");
+jan.adminMsg(adm, { t: "resume" }); eq(jan.s.paused, false, "resumed"); eq(jan.s.endsAt > 0, true, "endsAt back");
+adm.msgs.length = 0; P.msgs.length = 0; jan.adminMsg(adm, { t: "peek" });
+eq(adm.msgs.some((m) => m.t === "reveal" && m.peek && m.diffs.length === 10), true, "peek gives answers to admin");
+eq(P.msgs.some((m) => m.t === "reveal"), false, "players don't get peek");
+jan.adminMsg(adm, { t: "skip" });
+jan.adminMsg(adm, { t: "pause" });
+const q = jan.s.diffs; pp.lastClick = 0; jan.click(pp, { x: q[0].regions[0].x, y: q[0].regions[0].y }, () => {}); eq(pp.cur.found.length, 0, "player click blocked while paused");
+adm.msgs.length = 0; jan.adminMsg(adm, { t: "click", x: q[0].regions[0].x, y: q[0].regions[0].y });
+eq(adm.msgs.some((m) => m.t === "hit"), true, "admin hit"); eq(pp.cur.found.length, 0, "admin hit not scored");
+jan.adminMsg(adm, { t: "click", x: 1, y: 1 }); eq(adm.msgs.at(-1).t, "miss", "admin miss");
+jan.adminMsg(adm, { t: "resume" });
+pp.lastClick = 0; jan.click(pp, { x: q[1].regions[0].x, y: q[1].regions[0].y }, () => {});
+jan.adminMsg(adm, { t: "skip" }); eq(pp.total, 1, "r1 scored");
+jan.adminMsg(adm, { t: "redo" }); eq(pp.total, 0, "redo from result cancels score"); eq(jan.s.round, 1, "redo keeps round no"); eq(jan.s.phase, "memorize", "redo restarts");
+jan.adminMsg(adm, { t: "redo" }); eq(jan.s.round, 1, "redo while running");
+jan.adminMsg(adm, { t: "scoring", value: false }); eq(jan.s.scoreOn, false, "scoring off");
+jan.adminMsg(adm, { t: "skip" });
+const q2 = jan.s.diffs; pp.lastClick = 0; jan.click(pp, { x: q2[0].regions[0].x, y: q2[0].regions[0].y }, () => {});
+jan.adminMsg(adm, { t: "skip" }); eq(pp.total, 0, "unscored round adds 0"); eq(pp.last.found, 1, "still records found");
+jan.adminMsg(adm, { t: "scoring", value: true }); pp.ws = null;
 // 40명 제한
 const ws = []; for (let i = 0; i < 45; i++) { const w = mkws(); ws.push(w); jan.doJoin(w, "x" + i, "p" + i); }
 eq(jan.online(), 40, "cap 40"); eq(ws.filter((w) => w.msgs.some((m) => m.t === "full")).length, 7, "7 rejected");

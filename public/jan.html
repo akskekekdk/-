@@ -149,6 +149,8 @@ canvas{border-radius:2px}
         <div class="r"><b>관리자</b> <span class="st" id="admSt"></span></div>
         <div class="r"><button id="aOpen"></button> <span class="st">총 라운드</span><input id="aTotal" type="number" min="1" max="30"><button id="aCfg">적용</button></div>
         <div class="r"><button id="aStart" class="acc">라운드 시작</button><button id="aSkip">건너뛰기</button><button id="aAbort">중단</button></div>
+        <div class="r"><button id="aPause">⏸ 일시정지</button><button id="aPeek">정답지 보기</button></div>
+        <div class="r"><button id="aRedo">라운드 다시</button><button id="aScore"></button></div>
         <div class="r"><button id="aFinal">최종 순위 발표</button><button id="aReset">점수 초기화</button></div>
       </div>
       <h3 id="cnt"></h3>
@@ -173,7 +175,7 @@ let reveal = null, view = "mod";
 let mine = { found: [], wrong: 0 };
 let hitRegions = [];          // 내가 찾은 정답 영역(원 목록)
 let fx = [];                  // 오답 표시 등 잠깐 보이는 효과
-let adm = null, dirty = true, closed = false, retry = 0, lastClick = 0;
+let peeking = false, adm = null, dirty = true, closed = false, retry = 0, lastClick = 0;
 
 /* ---------- 연결 ---------- */
 function connect() {
@@ -219,12 +221,13 @@ function onMsg(m) {
   if (m.t === "state") { st = m; offset = m.now - Date.now(); onState(); return; }
   if (m.t === "adm") { adm = m; renderList(); return; }
   if (m.t === "scene") {
+    peeking = false;
     if (m.kind === "none") { scene = null; sceneKind = "none"; reveal = null; }
     else { scene = m.scene; sceneKind = m.kind; reveal = null; }
-    if (m.round !== sceneRound) { hitRegions = []; fx = []; mine = { found: [], wrong: 0 }; sceneRound = m.round; }
+    if (m.round !== sceneRound || m.kind === "orig") { hitRegions = []; fx = []; mine = { found: [], wrong: 0 }; sceneRound = m.round; }
     view = "mod"; dirty = true; onState(); return;
   }
-  if (m.t === "reveal") { reveal = m; scene = null; sceneKind = "reveal"; view = "mod"; sceneRound = m.round; dirty = true; onState(); return; }
+  if (m.t === "reveal") { peeking = !!m.peek; reveal = m; scene = null; sceneKind = "reveal"; view = "mod"; sceneRound = m.round; dirty = true; onState(); return; }
   if (m.t === "mine") { mine = { found: m.found.slice(), wrong: m.wrong }; sceneRound = m.round; dirty = true; onState(); return; }
   if (m.t === "hit") { mine.found.push(m.idx); hitRegions.push(...m.regions.map((g) => ({ ...g, n: mine.found.length }))); fx.push({ k: "ok", x: m.regions[0].x, y: m.regions[0].y, t: performance.now() }); dirty = true; onState(); return; }
   if (m.t === "miss") { mine.wrong = m.wrong; fx.push({ k: "bad", x: lastClickPt.x, y: lastClickPt.y, t: performance.now() }); dirty = true; onState(); return; }
@@ -242,9 +245,13 @@ function onState() {
   if (!st.open && !isAdmin) hint = "관리자가 방을 열면 자동으로 시작돼요. 잠시만 기다려 주세요.";
   else if (ph === "idle") hint = st.round ? "다음 라운드를 기다리는 중이에요." : "곧 시작해요. 관리자가 라운드를 시작할 때까지 기다려 주세요.";
   else if (ph === "memorize") hint = "그림을 잘 기억하세요! 화면을 벗어나거나 캡처하면 그림이 가려져요.";
-  else if (ph === "find") hint = isAdmin ? "참가자들이 찾는 중이에요." : `달라진 곳을 클릭하세요 · 찾은 개수 <b>${mine.found.length}/${st.ndiff}</b> · 틀린 클릭 <b>${mine.wrong}</b>`;
+  else if (ph === "find") hint = isAdmin ? `참가자들이 찾는 중이에요 · 직접 클릭해서 맞혀 볼 수 있어요 (점수 없음) · <b>${mine.found.length}/${st.ndiff}</b>` : `달라진 곳을 클릭하세요 · 찾은 개수 <b>${mine.found.length}/${st.ndiff}</b> · 틀린 클릭 <b>${mine.wrong}</b>`;
   else if (ph === "result") { const me = st.players.find((p) => p.id === pid); hint = me?.last ? `이번 라운드 <b>${me.last.found}개</b> 발견 · 오답 ${me.last.wrong} → <b>+${me.last.score}점</b>` : "정답 공개! 원본/변경본을 눌러 비교해 보세요."; }
   else if (ph === "final") hint = "수고하셨어요! 최종 순위입니다.";
+  if (st.paused && (ph === "memorize" || ph === "find")) hint = "⏸ 일시정지 중이에요. " + (isAdmin ? "" : "관리자가 다시 시작하면 이어져요.");
+  if (peeking) hint = "📋 정답지 (관리자에게만 보여요) · 원본/변경본을 눌러 비교하세요.";
+  if (st.open && ["memorize", "find"].includes(ph) && st.scoreOn === false) hint += " · <b>이번 라운드는 점수 미반영</b>";
+  if (ph === "result" && st.scored === false) hint += " · <b>이번 라운드는 점수 미반영</b>";
   $("#hint").innerHTML = hint;
   $("#viewTog").style.display = reveal ? "flex" : "none";
   $("#vMod").classList.toggle("on", view === "mod"); $("#vOrig").classList.toggle("on", view === "orig");
@@ -280,6 +287,10 @@ function renderAdm() {
   $("#aStart").disabled = !st.open || running || st.round >= st.total || ph === "final";
   $("#aStart").textContent = st.round === 0 ? "1라운드 시작" : (st.round >= st.total ? "라운드 끝" : `${st.round + 1}라운드 시작`);
   $("#aSkip").disabled = !running; $("#aAbort").disabled = !running;
+  $("#aPause").textContent = st.paused ? "▶ 다시 시작" : "⏸ 일시정지"; $("#aPause").disabled = !running;
+  $("#aPeek").textContent = peeking ? "정답지 닫기" : "정답지 보기"; $("#aPeek").disabled = !(running || peeking);
+  $("#aRedo").disabled = !st.open || !(running || ph === "result");
+  $("#aScore").textContent = "이번 라운드 점수: " + (st.scoreOn ? "반영 ✓" : "안 함 ✗"); $("#aScore").disabled = !(ph === "idle" || running);
   $("#aFinal").disabled = !(ph === "result"); $("#aFinal").style.display = "";
 }
 
@@ -287,7 +298,8 @@ function renderAdm() {
 setInterval(() => {
   if (!st) { $("#timer").textContent = ""; return; }
   const ph = phaseOf();
-  if ((ph === "memorize" || ph === "find") && st.endsAt) {
+  if (st.paused && (ph === "memorize" || ph === "find")) { $("#timer").textContent = "⏸ " + mmss(st.remain); $("#timer").classList.remove("low"); }
+  else if ((ph === "memorize" || ph === "find") && st.endsAt) {
     const left = st.endsAt - (Date.now() + offset);
     $("#timer").textContent = mmss(left); $("#timer").classList.toggle("low", ph === "find" && left <= 10000);
   } else { $("#timer").textContent = ""; $("#timer").classList.remove("low"); }
@@ -337,12 +349,14 @@ function render() {
   dirty = false;
   const veil = $("#veil");
   const prot = protectedPhase();
-  const hide = prot && isCovered();
+  const pausedHide = !!(st && st.paused && !isAdmin && (phaseOf() === "memorize" || phaseOf() === "find"));
+  const hide = pausedHide || (prot && isCovered());
   // 캡처 보호: 가려야 할 때는 그림을 캔버스에서 지우고 안내 화면만 보여준다
   if (hide || !(scene || reveal)) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
     veil.style.display = "flex";
-    if (hide) veil.innerHTML = `<div><div class="big">🔒 화면 보호 중</div><div class="small">창을 클릭하고 이 화면에 집중해 주세요.<br>그림은 잠시 후 다시 보여요.</div></div>`;
+    if (pausedHide) veil.innerHTML = `<div><div class="big">⏸ 일시정지</div><div class="small">관리자가 다시 시작하면 이어져요.</div></div>`;
+    else if (hide) veil.innerHTML = `<div><div class="big">🔒 화면 보호 중</div><div class="small">창을 클릭하고 이 화면에 집중해 주세요.<br>그림은 잠시 후 다시 보여요.</div></div>`;
     else if (st && !st.open && !isAdmin) veil.innerHTML = `<div><div class="big">⏳ 관리자가 방을 열기 전이에요</div><div class="small">열리면 자동으로 입장돼요.</div></div>`;
     else if (phaseOf() === "final") veil.innerHTML = `<div><div class="big">🏆 게임 끝!</div><div class="small">오른쪽에서 최종 순위를 확인하세요.</div></div>`;
     else veil.innerHTML = `<div><div class="big">${st?.round ? "다음 라운드를 기다리는 중" : "곧 시작해요"}</div><div class="small">관리자가 시작하면 그림이 나타나요.</div></div>`;
@@ -372,7 +386,7 @@ setInterval(render, 90);
 /* ---------- 클릭(틀린 곳 찾기) ---------- */
 let lastClickPt = { x: 0, y: 0 };
 cv.addEventListener("pointerdown", (e) => {
-  if (isAdmin || phaseOf() !== "find" || sceneKind !== "mod" || isCovered()) return;
+  if (phaseOf() !== "find" || sceneKind !== "mod" || isCovered()) return;
   const now = Date.now(); if (now - lastClick < 150) return; lastClick = now;
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
@@ -443,6 +457,10 @@ $("#aCfg").onclick = () => send({ t: "config", total: $("#aTotal").value });
 $("#aStart").onclick = () => send({ t: "start" });
 $("#aSkip").onclick = async () => { if (await ask("현재 단계를 건너뛸까요?", "건너뛰기")) send({ t: "skip" }); };
 $("#aAbort").onclick = async () => { if (await ask("이번 라운드를 중단할까요?\n(점수는 기록되지 않아요)", "중단")) send({ t: "abort" }); };
+$("#aPause").onclick = () => send({ t: st.paused ? "resume" : "pause" });
+$("#aPeek").onclick = () => send({ t: peeking ? "peekoff" : "peek" });
+$("#aScore").onclick = () => send({ t: "scoring", value: !st.scoreOn });
+$("#aRedo").onclick = async () => { if (await ask("이번 라운드를 처음부터 다시 할까요?\n(새 그림으로 바뀌고, 이미 반영된 이번 라운드 점수는 취소돼요)", "다시 하기")) send({ t: "redo" }); };
 $("#aFinal").onclick = () => send({ t: "final" });
 $("#aReset").onclick = async () => { if (await ask("모든 점수와 라운드를 초기화할까요?", "초기화")) send({ t: "reset" }); };
 
