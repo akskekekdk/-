@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>특별방</title>
 <style>
-:root{--bg:#0d0f15;--panel:#13161e;--line:#232836;--txt:#e9ebf1;--mut:#8b91a3;--acc:#e8405a;--accd:#b52e44;--ok:#4be39a}
+:root{--bg:#080a0d;--panel:#0f1318;--line:#232836;--txt:#e9ebf1;--mut:#8b91a3;--acc:#f2a900;--accd:#c88700;--ok:#4be39a}
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1a2420 0,transparent 60%),var(--bg);background-attachment:fixed;color:var(--txt);font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#18202a 0,transparent 60%),var(--bg);background-attachment:fixed;color:var(--txt);font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button,input{font:inherit}
-button{white-space:nowrap;background:#1b1f2b;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:600}
-button:hover{background:#232838}
+button{white-space:nowrap;background:#171d24;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:600}
+button:hover{background:#222a33}
 button.acc{background:var(--acc);border-color:var(--acc);color:#fff}
 button.acc:hover{background:var(--accd)}
 button.ok{background:#1f8f61;border-color:#1f8f61;color:#fff}
 button:disabled{opacity:.35;cursor:default}
-input{background:#1b1f2b;color:#fff;border:1px solid var(--line);border-radius:8px;padding:11px 12px;width:100%;-webkit-user-select:text;user-select:text}
+input{background:#171d24;color:#fff;border:1px solid var(--line);border-radius:8px;padding:11px 12px;width:100%;-webkit-user-select:text;user-select:text}
 #entry{max-width:440px;margin:9vh auto;padding:0 20px;text-align:center}
 #entry h1{margin:0 0 6px;font-size:30px;letter-spacing:-.5px}#entry h1 span{color:var(--acc)}
 .sub{color:var(--mut);margin:8px 0 20px;font-size:14px;line-height:1.6}
@@ -35,8 +35,8 @@ input{background:#1b1f2b;color:#fff;border:1px solid var(--line);border-radius:8
 #hint b{color:var(--txt)}
 #cvWrap{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;position:relative}
 #cvBox{position:relative;width:100%;max-height:100%;aspect-ratio:3/2;max-width:calc((100vh - 170px) * 1.5)}
-canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;box-shadow:0 8px 30px #0008,0 0 0 1px #2c2766;background:#0a0a14;touch-action:manipulation;cursor:crosshair}
-#veil{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;border-radius:10px;background:radial-gradient(120% 120% at 30% 20%,#221c5c 0,#120e33 60%,#0a0820 100%);box-shadow:0 0 0 1px #2c2766;padding:20px;line-height:1.7}
+canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;box-shadow:0 8px 30px #0008,0 0 0 1px #2c3641;background:#0a0a14;touch-action:manipulation;cursor:crosshair}
+#veil{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;border-radius:10px;background:radial-gradient(120% 120% at 30% 20%,#221c5c 0,#120e33 60%,#0a0820 100%);box-shadow:0 0 0 1px #2c3641;padding:20px;line-height:1.7}
 #veil .big{font-size:clamp(18px,3.2vw,30px);font-weight:800}
 #veil .small{color:var(--mut);font-size:14px;margin-top:6px}
 #viewTog{display:none;gap:6px}
@@ -50,7 +50,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;box-s
 #adm .st{color:var(--mut)}
 #list{flex:1;min-height:0;overflow:auto;padding:0 8px 10px}
 .pl{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;font-size:14px}
-.pl.me{background:#2a1a22;box-shadow:inset 0 0 0 1px #e8405a66}
+.pl.me{background:#1b1a12;box-shadow:inset 0 0 0 1px #f2a90066}
 .pl .rk{width:26px;color:var(--mut);text-align:center;font-weight:700}
 .pl .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pl .n.off{opacity:.45}
@@ -58,11 +58,65 @@ canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;box-s
 .pl .sc{font-weight:800;font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
 .pl .fl{font-size:11px;color:#ffb454;white-space:nowrap}
 #dlg{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:100}
-#dlg .box{background:#161a26;border:1px solid var(--line);border-radius:14px;padding:22px;width:min(92vw,340px);text-align:center}
+#dlg .box{background:#10151b;border:1px solid var(--line);border-radius:14px;padding:22px;width:min(92vw,340px);text-align:center}
 #dlg p{margin:0 0 14px;line-height:1.6}
 #ver{position:fixed;left:10px;bottom:6px;font-size:11px;color:#5d6377}
 @media print{body{display:none!important}}
 @media(max-width:820px){#body{flex-direction:column}#side{width:100%;height:36vh;border-left:0;border-top:1px solid var(--line)}#cvBox{max-width:100%}#top{gap:8px;padding:8px 10px}}
+/* ===== THEME: TACTICAL HUD (건메탈 + 앰버) ===== */
+:root{--bg:#080a0d;--panel:#0f1318;--line:#262d36;--txt:#e8ebf0;--mut:#7f8a97;--acc:#f2a900;--accd:#c88700}
+body{font-family:"Bahnschrift","Segoe UI","Noto Sans KR","Apple SD Gothic Neo",system-ui,sans-serif;letter-spacing:.2px;
+ background:linear-gradient(180deg,rgba(242,169,0,.06),transparent 240px),repeating-linear-gradient(135deg,rgba(255,255,255,.018) 0 1px,transparent 1px 7px),radial-gradient(900px 520px at 12% -10%,#18202a 0,transparent 62%),#080a0d;background-attachment:fixed}
+button{background:linear-gradient(#1c232b,#141a21);border:1px solid #2e3844;border-radius:3px;font-weight:700;letter-spacing:.5px;transition:border-color .12s,background .12s,transform .05s}
+button:hover{background:linear-gradient(#232c36,#19212a);border-color:#4a5868}
+button:active{transform:translateY(1px)}
+button.acc{background:linear-gradient(#ffc12e,#e59d00);border-color:#ffc12e;color:#15110a;text-shadow:none}
+button.acc:hover{background:linear-gradient(#ffcd52,#f2a900);border-color:#ffd77a}
+button.ok{background:linear-gradient(#2fa36f,#1f8f61);border-color:#34b57c;color:#fff}
+button:focus-visible,input:focus-visible{outline:2px solid #ffc247;outline-offset:1px}
+input{background:#0a0d11;border:1px solid #2b333d;border-radius:3px;color:#eef1f5}
+input:focus{border-color:#f2a900;box-shadow:0 0 0 3px rgba(242,169,0,.18)}
+input::placeholder{color:#566170}
+/* 시작 화면: HUD 카드 */
+#home,#entry{position:relative;max-width:440px;margin:7vh auto;padding:34px 28px 26px;background:linear-gradient(#10151b,#0b0f13);border:1px solid #232b34;box-shadow:0 24px 60px #000a}
+#home::before,#entry::before,#home::after,#entry::after{content:"";position:absolute;width:22px;height:22px;pointer-events:none}
+#home::before,#entry::before{left:-2px;top:-2px;border-left:3px solid var(--acc);border-top:3px solid var(--acc)}
+#home::after,#entry::after{right:-2px;bottom:-2px;border-right:3px solid var(--acc);border-bottom:3px solid var(--acc)}
+#home h1,#entry h1{font-size:30px;font-weight:900;letter-spacing:1.5px;line-height:1.2;margin:0 0 8px;text-transform:uppercase}
+#home h1::before,#entry h1::before{content:"MONTHLY MEETING";display:block;margin-bottom:10px;font-size:11px;font-weight:700;letter-spacing:5px;color:var(--acc)}
+#home h1::after,#entry h1::after{content:"";display:block;width:60px;height:4px;background:var(--acc);margin:16px auto 0}
+#home .row button,#entry .row button{padding:12px 14px;font-size:15px}
+.sub{color:var(--mut)}
+.room{border-left:3px solid var(--acc)}
+/* 상단 바 / 패널 */
+#top{background:linear-gradient(#0e1217,#0a0d11);border-bottom:1px solid #202730;box-shadow:0 1px 0 rgba(242,169,0,.28)}
+#top .brand small{color:var(--acc);font-weight:700;letter-spacing:1.5px}
+#top .brand b{font-weight:900;letter-spacing:.5px}
+#top .brand i{color:var(--acc);letter-spacing:3px}
+#mode{letter-spacing:1.5px}
+#timer,#timerLine{font-family:"Bahnschrift","Consolas","SF Mono",ui-monospace,monospace}
+#timer{font-weight:800}
+#side{background:linear-gradient(#0d1116,#0a0d10);border-left:1px solid #202730}
+#side h3,.pl h3{letter-spacing:1.5px;font-size:12px;text-transform:uppercase;color:var(--mut)}
+.p{border-radius:2px;background:#131920;border-left:3px solid #2b343f}
+.p.me{outline:0;border-left-color:var(--acc);background:#1b1a12}
+.p .t{color:#ffc247}
+#tools button{border-radius:3px}
+#tools button.on{background:linear-gradient(#ffc12e,#e59d00);border-color:#ffc12e;color:#15110a}
+#viewTog button.on{background:linear-gradient(#ffc12e,#e59d00);border-color:#ffc12e;color:#15110a}
+#sizeMenu,#dlg .box,#logDlg .box{border-radius:4px;background:#10151b;border:1px solid #2b343f}
+#dlg .box{border-top:3px solid var(--acc)}
+#sizeMenu button.sel{background:var(--acc);color:#15110a}
+.cm b{letter-spacing:.3px}
+/* 판 */
+canvas{border-radius:2px}
+#cvBox canvas,#wrap canvas{box-shadow:0 10px 34px #000b,0 0 0 1px #2c3641,0 0 0 4px #0b0e12,0 0 0 5px #1f2730}
+#waitBoard svg{border-radius:2px;box-shadow:0 10px 40px #000a,0 0 0 1px #2c3641}
+#veil{border-radius:2px;background:radial-gradient(120% 120% at 30% 20%,#1c232c 0,#12171d 60%,#0a0d11 100%);box-shadow:0 0 0 1px #2c3641}
+.pl{border-radius:2px;border-left:3px solid transparent}
+.pl.me{background:#1b1a12;box-shadow:none;border-left-color:var(--acc)}
+#phase{letter-spacing:1px}
+#adm{background:#0c1014}
 </style>
 </head>
 <body oncontextmenu="return false" ondragstart="return false">
@@ -73,7 +127,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;box-s
   <div class="row"><button id="enter" class="acc" style="flex:1">입장</button></div>
   <div class="row"><button id="adminBtn" style="flex:1">관리자</button></div>
   <p id="eMsg"></p>
-  <p class="sub"><a href="/" style="color:var(--mut)">← 슬리더링크로</a></p>
+  <p class="sub"><a href="/" style="color:var(--mut)">← 처음으로</a></p>
 </div>
 
 <div id="app">

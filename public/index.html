@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>DV1 월례회 대비</title>
 <style>
-:root{--bg:#0d0f15;--panel:#13161e;--line:#232836;--txt:#e9ebf1;--mut:#8b91a3;--acc:#e8405a;--accd:#b52e44}
+:root{--bg:#080a0d;--panel:#0f1318;--line:#232836;--txt:#e9ebf1;--mut:#8b91a3;--acc:#f2a900;--accd:#c88700}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:radial-gradient(1200px 600px at 20% -10%,#1a2420 0,transparent 60%),var(--bg);background-attachment:fixed;color:var(--txt);font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif}
+body{margin:0;min-height:100vh;background:radial-gradient(1200px 600px at 20% -10%,#18202a 0,transparent 60%),var(--bg);background-attachment:fixed;color:var(--txt);font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif}
 button,input{font:inherit}
-button{white-space:nowrap;background:#1b1f2b;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:600}
-button:hover{background:#232838}
+button{white-space:nowrap;background:#171d24;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:600}
+button:hover{background:#222a33}
 button.acc{background:var(--acc);border-color:var(--acc);color:#fff}
 button.acc:hover{background:var(--accd)}
 button:disabled{opacity:.35;cursor:default}
-input{background:#1b1f2b;color:#fff;border:1px solid var(--line);border-radius:8px;padding:11px 12px;width:100%}
+input{background:#171d24;color:#fff;border:1px solid var(--line);border-radius:8px;padding:11px 12px;width:100%}
 #home{max-width:460px;margin:8vh auto;padding:0 20px;text-align:center}
 #home h1{margin:0 0 4px;font-size:28px;letter-spacing:-.5px;line-height:1.25}#home h1 span{color:var(--acc)}
 .sub{color:var(--mut);margin:10px 0 22px;font-size:14px;line-height:1.6}
@@ -42,23 +42,23 @@ input{background:#1b1f2b;color:#fff;border:1px solid var(--line);border-radius:8
 #timer{font-variant-numeric:tabular-nums;color:var(--txt);font-weight:700}
 #sizePick{position:relative}
 #sizeBtn{padding:7px 12px;font-size:13px}
-#sizeMenu{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:50;width:150px;max-height:280px;overflow:auto;background:#161a26;border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 10px 30px #000a}
+#sizeMenu{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:50;width:150px;max-height:280px;overflow:auto;background:#10151b;border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 10px 30px #000a}
 #sizeMenu.open{display:block}
 #sizeMenu button{display:block;width:100%;text-align:left;background:transparent;border:0;border-radius:6px;padding:7px 10px;font-size:13px;font-weight:500;color:var(--txt)}
-#sizeMenu button:hover{background:#232838}
+#sizeMenu button:hover{background:#222a33}
 #sizeMenu button.sel{background:var(--acc);color:#fff}
 #wrap{flex:1;width:100%;min-height:0;display:flex;align-items:center;justify-content:center}
-canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-shadow:0 8px 30px #0008,0 0 0 1px #2c2766;background:radial-gradient(120% 120% at 30% 20%,#2a2370 0%,#17124a 55%,#0e0a2c 100%)}
+canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-shadow:0 8px 30px #0008,0 0 0 1px #2c3641;background:radial-gradient(120% 120% at 30% 20%,#1c232c 0%,#12171d 55%,#0a0d11 100%)}
 #wait{display:none;flex-direction:column;align-items:center;gap:6px;text-align:center}
-#waitBoard svg{width:min(78vw,340px);height:auto;display:block;border-radius:16px;box-shadow:0 10px 40px #0009,0 0 0 1px #2c2766}
+#waitBoard svg{width:min(78vw,340px);height:auto;display:block;border-radius:16px;box-shadow:0 10px 40px #0009,0 0 0 1px #2c3641}
 #waitTitle{margin-top:14px;font-size:18px;font-weight:700;letter-spacing:-.2px}
 #waitSub{font-size:13px;color:var(--mut)}
 #waitTitle i{font-style:normal;display:inline-block;animation:blink 1.4s infinite}
 #waitTitle i:nth-child(2){animation-delay:.2s}#waitTitle i:nth-child(3){animation-delay:.4s}
 @keyframes blink{0%,80%,100%{opacity:.15}40%{opacity:1}}
-#waitBoard .loop{fill:none;stroke:#d6ceff;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 5px #8b7bff) drop-shadow(0 0 12px #6a5bff88);stroke-dasharray:var(--L);animation:drawLoop 7.5s ease-in-out infinite}
-#waitBoard .ghost{fill:none;stroke:#2d2872;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
-#waitBoard .dot{fill:#6f68b8;animation:pulse 3s ease-in-out infinite}
+#waitBoard .loop{fill:none;stroke:#ffc247;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 5px #ff9b00) drop-shadow(0 0 12px #ff9b0088);stroke-dasharray:var(--L);animation:drawLoop 7.5s ease-in-out infinite}
+#waitBoard .ghost{fill:none;stroke:#2a323c;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+#waitBoard .dot{fill:#667282;animation:pulse 3s ease-in-out infinite}
 @keyframes drawLoop{0%{stroke-dashoffset:var(--L);opacity:1}55%{stroke-dashoffset:0;opacity:1}88%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
 @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
 #stage{flex:1;min-height:0;width:100%;display:flex;gap:12px;align-items:center;justify-content:center}
@@ -72,32 +72,86 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 #plist{flex:0 1 auto;max-height:42%;overflow:auto}
 #chat{flex:1;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--line);padding-top:10px}
 #chatLog{flex:1;min-height:0;overflow:auto;font-size:13px;line-height:1.45;display:flex;flex-direction:column;gap:4px;word-break:break-word}
-.cm b{color:#cfc6ff;margin-right:6px;font-weight:600}.cm.me b{color:#ff9aa8}
+.cm b{color:#ffc247;margin-right:6px;font-weight:600}.cm.me b{color:#7cc4ff}
 .cm.pending{opacity:.55}.cm.fail{color:#ff8a8a}
 .cm.sys{color:var(--mut);font-size:12px}
 #chatForm{display:flex;gap:6px;margin-top:8px}
 #chatForm input{flex:1;min-width:0;padding:8px 10px;font-size:13px}
 #chatForm button{padding:8px 10px;font-size:13px}
 #side h3{margin:0 0 8px;font-size:13px;color:var(--mut)}
-.p{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-size:14px;position:relative;overflow:hidden;margin-bottom:3px;background:#1b1f2b}
-.p .bar{position:absolute;left:0;top:0;bottom:0;background:#e8405a33;z-index:0}
+.p{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-size:14px;position:relative;overflow:hidden;margin-bottom:3px;background:#171d24}
+.p .bar{position:absolute;left:0;top:0;bottom:0;background:#f2a90033;z-index:0}
 .p>*{position:relative;z-index:1}.p .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p.me{outline:1px solid var(--acc)}.p.off{opacity:.4}.p .t{color:#7be08f;font-weight:600;font-variant-numeric:tabular-nums}
 #ver{position:fixed;left:10px;bottom:6px;font-size:11px;color:#6b7184;pointer-events:none;z-index:5;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #dlg{display:none;position:fixed;inset:0;z-index:9000;background:#05060acc;align-items:center;justify-content:center;padding:16px}
 #dlg.open{display:flex}
-#dlg .box{width:min(86vw,300px);background:#161a26;border:1px solid var(--line);border-radius:14px;padding:20px 18px 16px;text-align:center;box-shadow:0 16px 50px #000b}
+#dlg .box{width:min(86vw,300px);background:#10151b;border:1px solid var(--line);border-radius:14px;padding:20px 18px 16px;text-align:center;box-shadow:0 16px 50px #000b}
 #dlg p{margin:0 0 16px;font-size:15px;line-height:1.55;white-space:pre-line}
 #dlg .btns{display:flex;gap:8px}#dlg .btns button{flex:1}
 #logBtn{position:fixed;left:222px;bottom:4px;z-index:5;background:none;border:0;color:#6b7184;font-size:11px;font-weight:500;padding:2px 6px}
 #logDlg{display:none;position:fixed;inset:0;z-index:9100;background:#05060acc;align-items:center;justify-content:center;padding:16px}
 #logDlg.open{display:flex}
-#logDlg .box{width:min(94vw,760px);background:#161a26;border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
-#logText{width:100%;height:min(60vh,460px);resize:none;background:#0d0f15;color:#cfd3e1;border:1px solid var(--line);border-radius:8px;padding:8px;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre}
+#logDlg .box{width:min(94vw,760px);background:#10151b;border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+#logText{width:100%;height:min(60vh,460px);resize:none;background:#080a0d;color:#cfd3e1;border:1px solid var(--line);border-radius:8px;padding:8px;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre}
 #logDlg .btns{display:flex;gap:8px;justify-content:flex-end}
 #cover{display:none;position:fixed;inset:0;z-index:9999;background:#000;cursor:pointer}
 #cover img{width:100%;height:100%;object-fit:contain;display:block}
 @media(max-width:760px){#side{flex-direction:row}#plist{width:42%;max-height:none}#chat{border-top:0;border-left:1px solid var(--line);padding:0 0 0 10px}#stage{flex-direction:column}#tools{flex-direction:row;order:2;justify-content:center}#tools button{min-width:60px;padding:7px 6px}#game{flex-direction:column}#side{width:100%;height:34vh;border-left:0;border-top:1px solid var(--line)}#top .brand small{display:none}}
+/* ===== THEME: TACTICAL HUD (건메탈 + 앰버) ===== */
+:root{--bg:#080a0d;--panel:#0f1318;--line:#262d36;--txt:#e8ebf0;--mut:#7f8a97;--acc:#f2a900;--accd:#c88700}
+body{font-family:"Bahnschrift","Segoe UI","Noto Sans KR","Apple SD Gothic Neo",system-ui,sans-serif;letter-spacing:.2px;
+ background:linear-gradient(180deg,rgba(242,169,0,.06),transparent 240px),repeating-linear-gradient(135deg,rgba(255,255,255,.018) 0 1px,transparent 1px 7px),radial-gradient(900px 520px at 12% -10%,#18202a 0,transparent 62%),#080a0d;background-attachment:fixed}
+button{background:linear-gradient(#1c232b,#141a21);border:1px solid #2e3844;border-radius:3px;font-weight:700;letter-spacing:.5px;transition:border-color .12s,background .12s,transform .05s}
+button:hover{background:linear-gradient(#232c36,#19212a);border-color:#4a5868}
+button:active{transform:translateY(1px)}
+button.acc{background:linear-gradient(#ffc12e,#e59d00);border-color:#ffc12e;color:#15110a;text-shadow:none}
+button.acc:hover{background:linear-gradient(#ffcd52,#f2a900);border-color:#ffd77a}
+button.ok{background:linear-gradient(#2fa36f,#1f8f61);border-color:#34b57c;color:#fff}
+button:focus-visible,input:focus-visible{outline:2px solid #ffc247;outline-offset:1px}
+input{background:#0a0d11;border:1px solid #2b333d;border-radius:3px;color:#eef1f5}
+input:focus{border-color:#f2a900;box-shadow:0 0 0 3px rgba(242,169,0,.18)}
+input::placeholder{color:#566170}
+/* 시작 화면: HUD 카드 */
+#home,#entry{position:relative;max-width:440px;margin:7vh auto;padding:34px 28px 26px;background:linear-gradient(#10151b,#0b0f13);border:1px solid #232b34;box-shadow:0 24px 60px #000a}
+#home::before,#entry::before,#home::after,#entry::after{content:"";position:absolute;width:22px;height:22px;pointer-events:none}
+#home::before,#entry::before{left:-2px;top:-2px;border-left:3px solid var(--acc);border-top:3px solid var(--acc)}
+#home::after,#entry::after{right:-2px;bottom:-2px;border-right:3px solid var(--acc);border-bottom:3px solid var(--acc)}
+#home h1,#entry h1{font-size:30px;font-weight:900;letter-spacing:1.5px;line-height:1.2;margin:0 0 8px;text-transform:uppercase}
+#home h1::before,#entry h1::before{content:"MONTHLY MEETING";display:block;margin-bottom:10px;font-size:11px;font-weight:700;letter-spacing:5px;color:var(--acc)}
+#home h1::after,#entry h1::after{content:"";display:block;width:60px;height:4px;background:var(--acc);margin:16px auto 0}
+#home .row button,#entry .row button{padding:12px 14px;font-size:15px}
+.sub{color:var(--mut)}
+.room{border-left:3px solid var(--acc)}
+/* 상단 바 / 패널 */
+#top{background:linear-gradient(#0e1217,#0a0d11);border-bottom:1px solid #202730;box-shadow:0 1px 0 rgba(242,169,0,.28)}
+#top .brand small{color:var(--acc);font-weight:700;letter-spacing:1.5px}
+#top .brand b{font-weight:900;letter-spacing:.5px}
+#top .brand i{color:var(--acc);letter-spacing:3px}
+#mode{letter-spacing:1.5px}
+#timer,#timerLine{font-family:"Bahnschrift","Consolas","SF Mono",ui-monospace,monospace}
+#timer{font-weight:800}
+#side{background:linear-gradient(#0d1116,#0a0d10);border-left:1px solid #202730}
+#side h3,.pl h3{letter-spacing:1.5px;font-size:12px;text-transform:uppercase;color:var(--mut)}
+.p{border-radius:2px;background:#131920;border-left:3px solid #2b343f}
+.p.me{outline:0;border-left-color:var(--acc);background:#1b1a12}
+.p .t{color:#ffc247}
+#tools button{border-radius:3px}
+#tools button.on{background:linear-gradient(#ffc12e,#e59d00);border-color:#ffc12e;color:#15110a}
+#viewTog button.on{background:linear-gradient(#ffc12e,#e59d00);border-color:#ffc12e;color:#15110a}
+#sizeMenu,#dlg .box,#logDlg .box{border-radius:4px;background:#10151b;border:1px solid #2b343f}
+#dlg .box{border-top:3px solid var(--acc)}
+#sizeMenu button.sel{background:var(--acc);color:#15110a}
+.cm b{letter-spacing:.3px}
+/* 판 */
+canvas{border-radius:2px}
+#cvBox canvas,#wrap canvas{box-shadow:0 10px 34px #000b,0 0 0 1px #2c3641,0 0 0 4px #0b0e12,0 0 0 5px #1f2730}
+#waitBoard svg{border-radius:2px;box-shadow:0 10px 40px #000a,0 0 0 1px #2c3641}
+#veil{border-radius:2px;background:radial-gradient(120% 120% at 30% 20%,#1c232c 0,#12171d 60%,#0a0d11 100%);box-shadow:0 0 0 1px #2c3641}
+.pl{border-radius:2px;border-left:3px solid transparent}
+.pl.me{background:#1b1a12;box-shadow:none;border-left-color:var(--acc)}
+#phase{letter-spacing:1px}
+#adm{background:#0c1014}
 </style>
 </head>
 <body>
@@ -442,12 +496,12 @@ function onState(m) {
   do { pts.push(cur); const nx = adj.get(cur).find((x) => x !== prev) ?? adj.get(cur)[0]; prev = cur; cur = nx; } while (cur !== start);
   const xy = (k) => [P + (k % (N + 1)) * C, P + Math.floor(k / (N + 1)) * C];
   const d = pts.map((k, i) => (i ? "L" : "M") + xy(k).join(" ")).join(" ") + "Z";
-  let svg = `<svg viewBox="0 0 ${S} ${S}" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="wg" cx="30%" cy="20%" r="120%"><stop offset="0" stop-color="#2a2370"/><stop offset=".55" stop-color="#17124a"/><stop offset="1" stop-color="#0e0a2c"/></radialGradient></defs><rect width="${S}" height="${S}" fill="url(#wg)"/>`;
+  let svg = `<svg viewBox="0 0 ${S} ${S}" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="wg" cx="30%" cy="20%" r="120%"><stop offset="0" stop-color="#1c232c"/><stop offset=".55" stop-color="#12171d"/><stop offset="1" stop-color="#0a0d11"/></radialGradient></defs><rect width="${S}" height="${S}" fill="url(#wg)"/>`;
   for (let r = 0; r <= N; r++) for (let c = 0; c <= N; c++) svg += `<circle class="dot" cx="${P + c * C}" cy="${P + r * C}" r="3" style="animation-delay:${((r * 7 + c * 3) % 10) * 0.25}s"/>`;
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
     if ((r + c) % 2 && (r * 3 + c) % 5 !== 1) continue;
     const n = [ins(r - 1, c), ins(r + 1, c), ins(r, c - 1), ins(r, c + 1)].filter((v) => v !== ins(r, c)).length;
-    svg += `<text x="${P + c * C + C / 2}" y="${P + r * C + C / 2}" text-anchor="middle" dominant-baseline="central" fill="#f4f2ff" font-size="26" font-weight="600" font-family="system-ui,sans-serif">${n}</text>`;
+    svg += `<text x="${P + c * C + C / 2}" y="${P + r * C + C / 2}" text-anchor="middle" dominant-baseline="central" fill="#eef1f5" font-size="26" font-weight="600" font-family="system-ui,sans-serif">${n}</text>`;
   }
   svg += `<path class="ghost" d="${d}"/><path class="loop" id="waitLoop" d="${d}" style="--L:${pts.length * C}"/></svg>`;
   $("#waitBoard").innerHTML = svg;
@@ -529,18 +583,18 @@ function draw() {
     return [P(r, c), P(r + 1, c)];
   };
   // dots
-  ctx.fillStyle = "#6f68b8";
+  ctx.fillStyle = "#667282";
   for (let r = 0; r <= H; r++) for (let c = 0; c <= W; c++) { ctx.beginPath(); ctx.arc(...P(r, c), Math.max(1.8, cell / 17), 0, 7); ctx.fill(); }
   // clues
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.font = `600 ${Math.round(cell * 0.56)}px "Inter","Segoe UI",system-ui,-apple-system,sans-serif`;
-  ctx.fillStyle = "#f4f2ff";
+  ctx.fillStyle = "#eef1f5";
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
     const k = clues[r * W + c]; if (k < 0) continue;
     ctx.fillText(k, pad + c * cell + cell / 2, pad + r * cell + cell / 2 + cell * 0.03);
   }
   // x marks
-  ctx.lineCap = "round"; ctx.strokeStyle = "#5d5796"; ctx.lineWidth = Math.max(1.5, cell / 22);
+  ctx.lineCap = "round"; ctx.strokeStyle = "#6c7683"; ctx.lineWidth = Math.max(1.5, cell / 22);
   for (const [e, v] of Object.entries(marks)) {
     if (v !== 2) continue;
     const [a, b] = seg(+e), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, d = cell * 0.1;
@@ -548,20 +602,20 @@ function draw() {
   }
   // lines with a soft glow
   ctx.save();
-  ctx.strokeStyle = shown ? "#7ef0c4" : "#cfc6ff";
-  ctx.shadowColor = shown ? "#2ee6a6" : "#8b7bff"; ctx.shadowBlur = cell * 0.35;
+  ctx.strokeStyle = shown ? "#7ef0c4" : "#ffc247";
+  ctx.shadowColor = shown ? "#2ee6a6" : "#ff9b00"; ctx.shadowBlur = cell * 0.35;
   ctx.lineWidth = Math.max(2.5, cell / 9);
   ctx.beginPath();
   for (const [e, v] of Object.entries(marks)) { if (v !== 1) continue; const [a, b] = seg(+e); ctx.moveTo(...a); ctx.lineTo(...b); }
   ctx.stroke();
   ctx.restore();
   if (solved) {
-    ctx.fillStyle = "#0f0c2ecc"; ctx.fillRect(0, 0, CW, CH);
+    ctx.fillStyle = "#0a0d11cc"; ctx.fillRect(0, 0, CW, CH);
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.save(); ctx.shadowColor = "#2ee6a6"; ctx.shadowBlur = 18;
     ctx.fillStyle = "#7ef0c4"; ctx.font = "700 44px system-ui"; ctx.fillText("정답!", CW / 2, CH / 2 - 16);
     ctx.restore();
-    ctx.font = "22px system-ui"; ctx.fillStyle = "#f4f2ff"; ctx.fillText(fmt(myself().solvedAt), CW / 2, CH / 2 + 24);
+    ctx.font = "22px system-ui"; ctx.fillStyle = "#eef1f5"; ctx.fillText(fmt(myself().solvedAt), CW / 2, CH / 2 + 24);
   }
 }
 
