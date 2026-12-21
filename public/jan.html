@@ -140,6 +140,7 @@ canvas{border-radius:2px}
     <b>특별<span>방</span></b>
     <div id="phase"></div>
     <div class="sp"></div>
+    <button id="hintBtn" style="display:none">💡 힌트 (1회)</button>
     <button id="zoom" title="확대/축소">🔍 확대</button>
     <div id="viewTog"><button id="vMod" class="on">변경본</button><button id="vOrig">원본</button></div>
     <div id="timer"></div>
@@ -154,6 +155,7 @@ canvas{border-radius:2px}
         <div class="r"><b>관리자</b> <span class="st" id="admSt"></span></div>
         <div class="r"><button id="aOpen"></button> <span class="st">총 라운드</span><input id="aTotal" type="number" min="1" max="30"><button id="aCfg">적용</button></div>
         <div class="r"><button id="aStart" class="acc">라운드 시작</button><button id="aSkip">건너뛰기</button><button id="aAbort">중단</button></div>
+        <div class="r"><button id="aHint"></button> <span class="st">힌트방: 구역(2×2) 1회 힌트</span></div>
         <div class="r"><button id="aPause">⏸ 일시정지</button><button id="aPeek">정답지 보기</button></div>
         <div class="r"><button id="aRedo">라운드 다시</button><button id="aScore"></button></div>
         <div class="r"><button id="aFinal">최종 순위 발표</button><button id="aReset">점수 초기화</button></div>
@@ -180,7 +182,7 @@ let reveal = null, view = "mod";
 let mine = { found: [], wrong: 0 };
 let hitRegions = [];          // 내가 찾은 정답 영역(원 목록)
 let fx = [];                  // 오답 표시 등 잠깐 보이는 효과
-let peeking = false, adm = null, dirty = true, closed = false, retry = 0, lastClick = 0;
+let hintData = null, hintPick = false, peeking = false, adm = null, dirty = true, closed = false, retry = 0, lastClick = 0;
 
 /* ---------- 연결 ---------- */
 function connect() {
@@ -229,11 +231,12 @@ function onMsg(m) {
     peeking = false;
     if (m.kind === "none") { scene = null; sceneKind = "none"; reveal = null; }
     else { scene = m.scene; sceneKind = m.kind; reveal = null; }
-    if (m.round !== sceneRound || m.kind === "orig") { hitRegions = []; fx = []; mine = { found: [], wrong: 0 }; sceneRound = m.round; }
+    if (m.round !== sceneRound || m.kind === "orig") { hitRegions = []; fx = []; mine = { found: [], wrong: 0 }; hintData = null; hintPick = false; sceneRound = m.round; }
     view = "mod"; dirty = true; onState(); return;
   }
   if (m.t === "reveal") { peeking = !!m.peek; reveal = m; scene = null; sceneKind = "reveal"; view = "mod"; sceneRound = m.round; dirty = true; onState(); return; }
-  if (m.t === "mine") { mine = { found: m.found.slice(), wrong: m.wrong }; sceneRound = m.round; dirty = true; onState(); return; }
+  if (m.t === "hint") { hintData = { q: m.q, items: m.items }; hintPick = false; dirty = true; onState(); return; }
+  if (m.t === "mine") { hintData = m.hint || null; mine = { found: m.found.slice(), wrong: m.wrong }; sceneRound = m.round; dirty = true; onState(); return; }
   if (m.t === "hit") { mine.found.push(m.idx); hitRegions.push(...m.regions.map((g) => ({ ...g, n: mine.found.length }))); fx.push({ k: "ok", x: m.regions[0].x, y: m.regions[0].y, t: performance.now() }); dirty = true; onState(); return; }
   if (m.t === "miss") { mine.wrong = m.wrong; fx.push({ k: "bad", x: lastClickPt.x, y: lastClickPt.y, t: performance.now() }); dirty = true; onState(); return; }
 }
@@ -257,6 +260,13 @@ function onState() {
   if (peeking) hint = "📋 정답지 (관리자에게만 보여요) · 원본/변경본을 눌러 비교하세요.";
   if (st.open && ["memorize", "find"].includes(ph) && st.scoreOn === false) hint += " · <b>이번 라운드는 점수 미반영</b>";
   if (ph === "result" && st.scored === false) hint += " · <b>이번 라운드는 점수 미반영</b>";
+  const canHint = !isAdmin && st.hintOn && ph === "find" && !st.paused && !hintData;
+  $("#hintBtn").style.display = !isAdmin && st.hintOn && ph === "find" ? "" : "none";
+  $("#hintBtn").disabled = !canHint && !hintPick;
+  $("#hintBtn").textContent = hintData ? "💡 힌트 사용함" : hintPick ? "✖ 취소" : "💡 힌트 (1회)";
+  if (hintPick && !canHint) hintPick = false;
+  if (hintPick) hint = "💡 힌트를 볼 구역(4개 중 하나)을 눌러 주세요. 한 번만 쓸 수 있어요.";
+  else if (ph === "find" && hintData) hint += ` · 💡 힌트 구역에 남은 정답 <b>${hintData.items.length}개</b>(파란색)`;
   $("#hint").innerHTML = hint;
   $("#viewTog").style.display = reveal ? "flex" : "none";
   $("#vMod").classList.toggle("on", view === "mod"); $("#vOrig").classList.toggle("on", view === "orig");
@@ -296,6 +306,7 @@ function renderAdm() {
   $("#aPeek").textContent = peeking ? "정답지 닫기" : "정답지 보기"; $("#aPeek").disabled = !(running || peeking);
   $("#aRedo").disabled = !st.open || !(running || ph === "result");
   $("#aScore").textContent = "이번 라운드 점수: " + (st.scoreOn ? "반영 ✓" : "안 함 ✗"); $("#aScore").disabled = !(ph === "idle" || running);
+  $("#aHint").textContent = "힌트방: " + (st.hintOn ? "켜짐 ✓" : "꺼짐 ✗"); $("#aHint").disabled = running;
   $("#aFinal").disabled = !(ph === "result"); $("#aFinal").style.display = "";
 }
 
@@ -376,6 +387,25 @@ function render() {
   } else {
     drawScene(scene);
     if (sceneKind === "orig") watermark();
+    if (hintData && !isAdmin) {
+      const q = hintData.q, qx = (q % 2) * W / 2, qy = Math.floor(q / 2) * H / 2;
+      ctx.save(); ctx.fillStyle = "rgba(60,150,255,.20)"; ctx.fillRect(qx, qy, W / 2, H / 2);
+      ctx.strokeStyle = "#4aa3ff"; ctx.lineWidth = 4; ctx.setLineDash([14, 8]); ctx.strokeRect(qx + 2, qy + 2, W / 2 - 4, H / 2 - 4); ctx.restore();
+      for (const it of hintData.items) {
+        if (mine.found.includes(it.idx)) continue;
+        ctx.save(); if (it.edge) ctx.setLineDash([8, 6]);
+        for (const g of it.regions) circle(g, "#4aa3ff", 4, it.edge ? "경계" : "💡");
+        ctx.restore();
+      }
+    }
+    if (hintPick && !isAdmin) {
+      ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 3; ctx.setLineDash([12, 8]);
+      ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
+      ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(0, 0, W, H); ctx.setLineDash([]);
+      ctx.fillStyle = "#fff"; ctx.font = "800 54px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ["①", "②", "③", "④"].forEach((t, i) => ctx.fillText(t, (i % 2) * W / 2 + W / 4, Math.floor(i / 2) * H / 2 + H / 4));
+      ctx.restore();
+    }
     for (const g of hitRegions) circle(g, "#4be39a", 4, g.n);
     for (const f of fx) {
       const a = 1 - (now - f.t) / 700;
@@ -395,6 +425,7 @@ cv.addEventListener("pointerdown", (e) => {
   const now = Date.now(); if (now - lastClick < 150) return; lastClick = now;
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
+  if (hintPick && !isAdmin) { send({ t: "hint", q: (y >= H / 2 ? 2 : 0) + (x >= W / 2 ? 1 : 0) }); hintPick = false; return; }
   lastClickPt = { x, y };
   send({ t: "click", x, y });
 });
@@ -463,6 +494,8 @@ $("#aCfg").onclick = () => send({ t: "config", total: $("#aTotal").value });
 $("#aStart").onclick = () => send({ t: "start" });
 $("#aSkip").onclick = async () => { if (await ask("현재 단계를 건너뛸까요?", "건너뛰기")) send({ t: "skip" }); };
 $("#aAbort").onclick = async () => { if (await ask("이번 라운드를 중단할까요?\n(점수는 기록되지 않아요)", "중단")) send({ t: "abort" }); };
+$("#aHint").onclick = () => send({ t: "hintmode", value: !st.hintOn });
+$("#hintBtn").onclick = () => { if (hintPick) { hintPick = false; } else if (!hintData) hintPick = true; dirty = true; onState(); };
 $("#aPause").onclick = () => send({ t: st.paused ? "resume" : "pause" });
 $("#aPeek").onclick = () => send({ t: peeking ? "peekoff" : "peek" });
 $("#aScore").onclick = () => send({ t: "scoring", value: !st.scoreOn });
