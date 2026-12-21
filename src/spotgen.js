@@ -60,7 +60,7 @@ function makeDiffs(orig, meta, r) {
           if (mod.fg.some((q) => q.c === ci && info(q.t).diff !== false && dist(reg(q).x, reg(q).y, g.x, g.y) < (reg(q).r + g.r) * 0.62)) continue;
           o.c = ci; o.i = nextI++; mod.fg.push(o); regions.push(g); diffs.push({ kind, regions: [g] }); done = true; continue;
         }
-        const cands = orig.fg.filter((o) => o.c === ci && !used.has(o.i) && info(o.t).diff !== false &&
+        const cands = orig.fg.filter((o) => o.c === ci && !used.has(o.i) && info(o.t).diff !== false && inCell(reg(o)) &&
           (kind !== "remove" || info(o.t).removable !== false) && (kind !== "move" || info(o.t).movable !== false) &&
           (kind !== "variant" || info(o.t).vn > 1 || info(o.t).pn > 1));
         if (!cands.length) break;

@@ -25,7 +25,7 @@
     L.hc = hc;
     var q = R(); L.beard = L.female ? 0 : (q < 0.42 ? 0 : q < 0.52 ? 1 : q < 0.72 ? 2 : q < 0.84 ? 3 : 4);
     L.ns = 0.8 + R() * 0.55; L.es = 0.85 + R() * 0.4; L.bt = 0.022 + R() * 0.02;
-    L.b = L.female ? 0.86 + R() * 0.14 : 0.98 + R() * 0.2;
+    L.b = (L.female ? 0.86 + R() * 0.14 : 0.98 + R() * 0.2) * 0.93;
     L.hw = 0.95 + R() * 0.12; L.jaw = 0.8 + R() * 0.4; L.eyeShape = R();
     L.shoe = SHOE[Math.floor(R() * SHOE.length)]; L.sock = R() < 0.5;
     L.irisC = R() < 0.8 ? [24, 40, 16] : [200, 25, 30];
@@ -51,14 +51,8 @@
   function fi(c, col, lw) { c.fillStyle = col; c.fill(); c.lineWidth = lw; c.strokeStyle = INK; c.lineJoin = "round"; c.lineCap = "round"; c.stroke(); }
   function ell(c, x, y, rx, ry, rot) { c.beginPath(); c.ellipse(x, y, rx, ry, rot || 0, 0, 6.2832); }
   function circ(c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, 6.2832); }
-  function shade(c, lw, x0, y0, w, h, a, alpha) {   // 현재 path 를 clip: 오른쪽으로 부드럽게 짙어지는 그림자 + 빗금띠
-    c.save(); c.clip(); c.beginPath(); c.rect(x0, y0, w, h); c.clip();
-    var al = alpha == null ? 0.15 : alpha, g = c.createLinearGradient(x0, 0, x0 + Math.min(0.3, w), 0);
-    g.addColorStop(0, "rgba(40,20,8,0)"); g.addColorStop(1, "rgba(40,20,8," + al + ")");
-    c.fillStyle = g; c.fillRect(x0, y0, w, h);
-    c.beginPath(); c.rect(x0 + 0.1, y0, w, h); c.clip();
-    ART.hatch(c, [x0, y0, w, h], { gap: 0.075, alpha: 0.26, lw: lw * 0.5, ang: a == null ? -0.8 : a });
-    c.restore();
+  function shade(c, lw, x0, y0, w, h, a, alpha) {   // 현재 path 를 clip: 평평한 그림자 한 톤 (오른쪽)
+    c.save(); c.clip(); c.fillStyle = "rgba(52,36,64," + Math.min(0.2, (alpha == null ? 0.15 : alpha) * 1.05) + ")"; c.fillRect(x0 + 0.04, y0, w, h); c.restore();
   }
 
   // ---------- 물건 ----------
@@ -67,7 +61,9 @@
     box: { g: [0, 0.1], hw: 0.27, kind: "big" }, cup: { g: [0, 0.01], hw: 0.07, kind: "small" }, bread: { g: [0, 0], hw: 0.24, kind: "small" },
     phone: { g: [0, 0.03], hw: 0.06, kind: "small" }, basket: { g: [0, -0.31], hw: 0.27, kind: "hang" }, tray: { g: [0, 0.06], hw: 0.3, kind: "big" },
     newspaper: { g: [-0.19, 0.05], hw: 0.2, kind: "big" }, ladle: { g: [-0.16, 0], hw: 0.2, kind: "small" }, fruit: { g: [0, 0.03], hw: 0.07, kind: "small" },
-    bottle: { g: [0, 0.07], hw: 0.06, kind: "small" }
+    bottle: { g: [0, 0.07], hw: 0.06, kind: "small" },
+    rod: { g: [0, 0], hw: 0.1, kind: "small" }, book: { g: [0, 0], hw: 0.17, kind: "small" }, knife: { g: [-0.08, 0], hw: 0.1, kind: "small" },
+    ball: { g: [0, 0.02], hw: 0.15, kind: "small" }, guitar: { g: [0.4, 0], hw: 0.2, kind: "small" }, binoc: { g: [0, 0], hw: 0.1, kind: "small" }, shovel: { g: [0, 0], hw: 0.1, kind: "small" }
   };
 
   function drawItem(c, w, o, LW) {
@@ -180,6 +176,37 @@
       circ(c, 0, 0.02, 0.09); shade(c, LW, 0.02, -0.1, 0.2, 0.25, -0.8, 0.18);
       circ(c, -0.035, -0.015, 0.02); c.fillStyle = "rgba(255,255,255,.55)"; c.fill();
       ln(c, [0, -0.06, 0.01, -0.12], LW * 1.1); ell(c, 0.04, -0.1, 0.04, 0.02, -0.5); fi(c, "#5d8a3c", LW * 0.6);
+    } else if (w === "book") {
+      var bkc = hs(h2, 34, 40), bkd = hs(h2, 36, 30);
+      ART.rrect(c, -0.15, -0.2, 0.31, 0.4, 0.02); fi(c, "#efe7d0", LW);
+      ART.rrect(c, -0.17, -0.2, 0.31, 0.4, 0.02); fi(c, bkc, LW);
+      ART.rrect(c, -0.17, -0.2, 0.31, 0.4, 0.02); shade(c, LW, 0.0, -0.3, 0.3, 0.6, 0, 0.14);
+      ART.rrect(c, -0.17, -0.2, 0.05, 0.4, 0.01); fi(c, bkd, LW * 0.8);
+      ln(c, [-0.07, -0.1, 0.07, -0.1], LW * 0.7, "rgba(255,255,255,.55)"); ln(c, [-0.07, -0.05, 0.03, -0.05], LW * 0.6, "rgba(255,255,255,.45)");
+    } else if (w === "knife") {
+      c.beginPath(); c.moveTo(0.0, -0.03); c.lineTo(0.3, -0.035); c.quadraticCurveTo(0.34, 0.0, 0.3, 0.035); c.lineTo(0.0, 0.03); c.closePath(); fi(c, "#cfd3d6", LW * 0.9);
+      ln(c, [0.02, -0.012, 0.28, -0.015], LW * 0.5, "rgba(255,255,255,.8)");
+      ART.rrect(c, -0.15, -0.032, 0.16, 0.064, 0.03); fi(c, hs(28, 50, 34), LW * 0.9);
+    } else if (w === "ball") {
+      circ(c, 0, 0, 0.17); fi(c, "#f3efe2", LW);
+      c.save(); circ(c, 0, 0, 0.17); c.clip(); c.lineWidth = 0.05; c.strokeStyle = hs(h, 55, 52); c.beginPath(); c.arc(-0.12, -0.1, 0.24, -0.2, 1.6); c.stroke(); c.strokeStyle = hs(h + 140, 45, 55); c.beginPath(); c.arc(0.2, 0.1, 0.22, 2.6, 4.5); c.stroke();
+      c.fillStyle = "rgba(52,36,64,.14)"; c.fillRect(0.05, -0.2, 0.2, 0.4); c.restore();
+      circ(c, 0, 0, 0.17); c.lineWidth = LW; c.strokeStyle = INK; c.stroke();
+    } else if (w === "guitar") {
+      var gw = hs(28, 58, 46);
+      circ(c, -0.13, 0, 0.21); fi(c, gw, LW); circ(c, 0.13, 0, 0.15); fi(c, gw, LW);
+      circ(c, 0.0, 0, 0.14); c.fillStyle = gw; c.fill();
+      circ(c, -0.13, 0, 0.21); shade(c, LW, -0.1, -0.3, 0.4, 0.6, 0, 0.13);
+      circ(c, -0.06, 0, 0.055); fi(c, "#2a1c14", LW * 0.7);
+      ART.rrect(c, -0.2, 0.09, 0.14, 0.035, 0.01); fi(c, hs(28, 40, 24), LW * 0.6);
+      ART.rrect(c, 0.2, -0.04, 0.72, 0.08, 0.01); fi(c, hs(26, 40, 26), LW * 0.8);
+      ART.rrect(c, 0.9, -0.06, 0.15, 0.12, 0.02); fi(c, hs(28, 45, 30), LW * 0.8);
+      ln(c, [-0.06, 0, 0.92, 0], LW * 0.35, "rgba(240,235,220,.8)");
+      for (i = 0; i < 5; i++) ln(c, [0.32 + i * 0.12, -0.04, 0.32 + i * 0.12, 0.04], LW * 0.35, INK, "butt", 0.5);
+    } else if (w === "binoc") {
+      ART.rrect(c, -0.03, -0.07, 0.3, 0.14, 0.03); fi(c, "#3a3f46", LW);
+      ART.rrect(c, 0.0, -0.075, 0.18, 0.025, 0.01); fi(c, "#2c3036", LW * 0.7);
+      ell(c, 0.27, 0, 0.035, 0.085); fi(c, "#1d242e", LW * 0.8); ln(c, [0.0, -0.025, 0.2, -0.025], LW * 0.5, "rgba(255,255,255,.4)");
     } else if (w === "bottle") {
       var bc2 = [[110, 40, 32], [28, 55, 32], [205, 40, 42]][k % 3];
       c.beginPath(); c.moveTo(-0.045, 0.17); c.lineTo(-0.045, -0.03); c.quadraticCurveTo(-0.045, -0.06, -0.022, -0.09); c.lineTo(-0.022, -0.15); c.lineTo(0.022, -0.15); c.lineTo(0.022, -0.09); c.quadraticCurveTo(0.045, -0.06, 0.045, -0.03); c.lineTo(0.045, 0.17); c.closePath(); fi(c, hs(bc2[0], bc2[1], bc2[2]), LW * 0.9);
@@ -190,28 +217,28 @@
 
   // ---------- 본체 ----------
   ART.types.char = function (ctx, o) {
-    var u = o.r || 34, L = look(o), LW = Math.max(1.2, u * 0.045) / u;
-    var kid = u < 42, ks = kid ? 0.86 : 1, hsc = kid ? 1.22 : 1;
+    var u = o.r || 34, L = look(o), LW = Math.max(1.0, u * 0.03) / u;
+    var kid = u < 42, ks = kid ? 0.86 : 1, hsc = kid ? 1.04 : 0.78;
     if (kid) { if (L.hc[1] < 10) L.hc = HAIR[(o.k | 0) % 6]; L.age = 0; L.beard = 0; L.jaw = 1.25; L.hw = 1.08; L.ns *= 0.6; L.b = Math.min(L.b, 0.98) * 0.92; if (L.hstyle === 2 || L.hstyle === 7) L.hstyle = L.female ? 4 : 0; LW /= ks; }
     var s = o.s | 0, p = o.p | 0, e = o.e | 0, v = o.v | 0, w = ITEMS[o.w] ? o.w : null;
     var lum = clamp(o.l || 52, 40, 60), b = L.b;
     var skin = hs(L.skin[0], L.skin[1], L.skin[2]), skinD = hs(L.skin[0] - 2, L.skin[1], L.skin[2] - 13), skinL = hs(L.skin[0], L.skin[1] - 5, L.skin[2] + 6);
     var hc = hs(L.hc[0], L.hc[1], L.hc[2]), hcD = hs(L.hc[0], L.hc[1], L.hc[2] - 9), hcL = hs(L.hc[0], L.hc[1] * 0.8, L.hc[2] + 14);
-    var top = hs(o.h, 38, lum - 3), topD = hs(o.h, 40, lum - 16), topL = hs(o.h, 36, lum + 7);
-    var pants = hs(o.h2, 26, 31), pantsD = hs(o.h2, 28, 21), pantsL = hs(o.h2, 24, 40);
+    var top = hs(o.h, 32, lum - 2), topD = hs(o.h, 34, lum - 13), topL = hs(o.h, 30, lum + 7);
+    var pants = hs(o.h2, 24, 33), pantsD = hs(o.h2, 26, 24), pantsL = hs(o.h2, 22, 42);
     var shoe = hs(L.shoe[0], L.shoe[1], L.shoe[2]), shoeL = L.shoe[2] > 60 ? hs(0, 0, 70) : hs(L.shoe[0], L.shoe[1], L.shoe[2] + 14);
     var legCol = s === 3 ? skin : pants, legD = s === 3 ? skinD : pantsD;
-    var T = 0.64, L1 = 0.4, L2 = 0.38, K1 = kid ? 0.42 : 0.46, K2 = kid ? 0.42 : 0.46;
+    var T = 0.64, L1 = 0.4, L2 = 0.38, K1 = kid ? 0.43 : 0.5, K2 = kid ? 0.43 : 0.5;
     var k = o.k | 0;
 
     // ----- 자세 -----
-    var hip = [0, -0.98], lean = 0, tilt = 0, g0 = [-0.17, 0, 0, 0], g1 = [0.17, 0, 0, 0];
+    var hip = [0, -1.04], lean = 0, tilt = 0, g0 = [-0.17, 0, 0, 0], g1 = [0.17, 0, 0, 0];
     var hL = [-0.38, -0.92], hR = [0.38, -0.93], pL = [-1.4, -1.2], pR = [1.4, -1.2], tL = "relax", tR = "relax", frL = false, frR = false;
     var item = null, sit = false, headDx = 0;
     var kind = w ? ITEMS[w].kind : null;
     var big2 = false;
     if (p === 0) { hip[0] = ((k >> 3) % 3 - 1) * 0.03; g0[0] = -0.18 + hip[0]; g1[0] = 0.16 + hip[0]; if (k % 4 === 0) { hL = [-0.3, -1.12]; pL = [-1.3, -1.25]; tL = "fist"; frL = true; } tilt = ((k >> 5) % 3 - 1) * 0.04; }
-    if (p === 1) { lean = 0.07; hip[0] = 0.02; g0 = [-0.34, 0, 0.5, 0]; g1 = [0.38, 0, 0, 0]; hL = [0.4, -1.12]; pL = [0.5, -0.8]; hR = [0.08, -0.95]; pR = [-0.4, -1.3]; frL = true; tL = "relax"; tilt = 0.03; hip[1] = -0.97; }
+    if (p === 1) { lean = 0.07; hip[0] = 0.02; g0 = [-0.34, 0, 0.5, 0]; g1 = [0.38, 0, 0, 0]; hL = [0.4, -1.12]; pL = [0.5, -0.8]; hR = [0.08, -0.95]; pR = [-0.4, -1.3]; frL = true; tL = "relax"; tilt = 0.03; hip[1] = -1.03; }
     if (p === 2) { big2 = true; lean = -0.04; g0 = [-0.17, 0, 0, 0]; g1 = [0.17, 0, 0, 0]; }
     if (p === 3) { lean = -0.02; hR = [0.52, -2.2]; pR = [1.3, -1.75]; tR = "open"; frR = true; tilt = -0.07; }
     if (p === 4) { lean = 0.03; hR = [1.0, -1.66]; pR = [0.7, -1.35]; tR = "point"; frR = true; hL = [-0.3, -1.1]; pL = [-1.4, -1.35]; tL = "fist"; frL = true; g0 = [-0.2, 0, 0, 0]; g1 = [0.22, 0, 0, 0]; tilt = 0.04; }
@@ -220,14 +247,24 @@
     if (p === 7) { lean = -0.05; hR = [0.68, -2.32]; pR = [1.3, -1.9]; tR = "grip"; frR = true; hL = [-0.55, -1.4]; pL = [-1.4, -1.6]; tL = "open"; frL = true; tilt = -0.06; g0 = [-0.2, 0, 0, 0]; g1 = [0.2, 0, 0, 0]; }
     if (p === 8) { lean = 0.09; hip[0] = -0.04; g0 = [-0.24, 0, 0, 0]; g1 = [0.24, 0, 0, 0]; hR = [0.66, -1.22]; pR = [0.8, -0.8]; tR = "grip"; frR = true; hL = [0.46, -1.36]; pL = [0.1, -0.9]; tL = "grip"; frL = true; tilt = 0.05; }
     if (p === 9) { lean = 0.03; hR = [0.24, -1.73]; pR = [0.95, -1.4]; tR = "fist"; frR = true; hL = [0.0, -1.27]; pL = [-0.6, -1.05]; tL = "relax"; frL = true; tilt = 0.05; }
-    if (kid && !sit) hip[1] += 0.08;
+    if (p === 10) w = "rod"; else if (p === 11) w = "book"; else if (p === 14) w = "guitar"; else if (p === 15) w = "binoc"; else if (p === 16) w = "shovel"; else if (p === 12 && w !== "knife") w = "fish";
+    var sp = null, hurry = false, gsit = false, itm2 = null;
+    if (p === 10) { lean = 0.05; g0 = [-0.22, 0, 0, 0]; g1 = [0.26, 0, 0, 0]; hR = [0.42, -1.12]; pR = [0.2, -0.85]; tR = "grip"; hL = [0.8, -1.365]; pL = [0.55, -0.98]; tL = "grip"; frL = frR = true; tilt = 0.04; sp = { t: "rod", x: 0.42, y: -1.12, a: -0.58 }; }
+    if (p === 11) { gsit = true; hip = [-0.3, -0.11]; lean = -0.1; g0 = [0.7, -0.2, -1.6, 0, -0.1]; g1 = [0.95, -0.2, -1.6, 0, -0.1]; hR = [0.22, -0.78]; pR = [0.0, -0.3]; tR = "grip"; hL = [0.04, -0.86]; pL = [-0.3, -0.45]; tL = "grip"; frL = frR = true; tilt = 0.12; itm2 = { cx: 0.14, cy: -0.84, rot: -0.15 }; }
+    if (p === 12) { hip = [-0.2, -0.5]; lean = 0.17; g0 = [0.1, 0, 0, 0]; g1 = [0.36, 0, 0, 0]; hR = [0.62, -0.38]; pR = [0.3, -0.35]; tR = "grip"; hL = [0.92, -0.34]; pL = [0.5, -0.2]; tL = "grip"; frL = frR = true; tilt = 0.08; itm2 = { cx: 0.76, cy: -0.4, rot: 0.04 }; if (w === "knife") { hR = [0.62, -0.42]; hL = [0.95, -0.26]; tL = "relax"; itm2 = { cx: 0.62, cy: -0.42, rot: 1.05 }; sp = { t: "fishlow", x: 0.92, y: -0.1 }; } }
+    if (p === 13) { lean = -0.04; g0 = [-0.2, 0, 0, 0]; g1 = [0.2, 0, 0, 0]; hL = [0.3, -2.28]; hR = [0.62, -2.26]; pL = [-0.15, -1.75]; pR = [0.95, -1.75]; tL = tR = "open"; frL = frR = true; tilt = -0.07; itm2 = { cx: 0.46, cy: -2.45, rot: 0 }; }
+    if (p === 14) { lean = 0.0; g0 = [-0.2, 0, 0, 0]; g1 = [0.22, 0, 0, 0]; hR = [0.3, -0.9]; pR = [-0.1, -0.95]; tR = "relax"; hL = [1.0, -1.17]; pL = [0.6, -0.9]; tL = "grip"; frL = frR = true; tilt = 0.06; itm2 = { cx: 0.3, cy: -0.82, rot: -0.45 }; }
+    if (p === 15) { lean = 0.02; hL = [0.3, -1.76]; hR = [0.27, -1.95]; pL = [-0.05, -1.35]; pR = [0.6, -1.55]; tL = tR = "grip"; frL = frR = true; tilt = -0.04; itm2 = { cx: 0.2, cy: -1.87, rot: 0 }; }
+    if (p === 16) { lean = 0.12; g0 = [-0.28, 0, 0, 0]; g1 = [0.22, 0, 0, 0]; hL = [0.3, -1.21]; pL = [-0.05, -1.0]; hR = [0.55, -0.78]; pR = [0.25, -0.55]; tL = tR = "grip"; frL = frR = true; tilt = 0.06; sp = { t: "shovel", x: 0.1, y: -1.55, a: 1.04, len: 1.8 }; }
+    if (p === 17) { lean = 0.15; hip[1] = -1.06; g0 = [-0.7, -0.26, 0.9, 0]; g1 = [0.55, 0, 0, 0]; hL = [0.55, -1.42]; pL = [0.05, -1.1]; hR = [-0.4, -1.3]; pR = [-0.55, -1.0]; tL = tR = "fist"; frL = true; frR = false; tilt = 0.05; }
+    if (kid && !sit && !gsit && p !== 12) hip[1] += 0.08;
     var S = [hip[0] + lean, hip[1] - T * Math.sqrt(1 - Math.min(0.5, (lean / T) * (lean / T)))];
     var ang = Math.asin(clamp(lean / T, -0.6, 0.6));
     var cosA = Math.cos(ang), sinA = Math.sin(ang);
     function tw(lx, ly) { return [hip[0] + lx * cosA - ly * sinA, hip[1] + lx * sinA + ly * cosA]; }
 
     // 물건 배치
-    if (w) {
+    if (w && p < 10) {
       if (big2 || (kind === "big" && (p === 0 || p === 1 || p === 3 || p === 4 || p === 6 || p === 9 || p === 5 || (p === 8 && w !== "wok")))) {
         var cx = S[0] + 0.34, cy = S[1] + (sit ? 0.38 : 0.45), hw = ITEMS[w].hw;
         if (w === "wok") { hw = 0.3; }
@@ -269,7 +306,7 @@
     // ----- 그림자 -----
     var gcx = (g0[0] + g1[0]) / 2 + (sit ? 0.0 : 0), gw = sit ? 0.7 : 0.5;
     ctx.save(); ctx.scale(u * ks, u * ks); ctx.lineJoin = "round"; ctx.lineCap = "round";
-    ell(ctx, sit ? 0.4 : gcx + 0.03, 0.02, gw, 0.11); ctx.fillStyle = "rgba(30,18,8,.2)"; ctx.fill();
+    if (gsit) { gw = 0.95; gcx = 0.2; } ell(ctx, sit ? 0.4 : gcx + 0.03, 0.02, gw, 0.11); ctx.fillStyle = "rgba(30,18,8,.2)"; ctx.fill();
 
     if (sit) {
       var sx0 = hip[0] - 0.02;
@@ -280,7 +317,7 @@
 
     var T0 = tw(0, -T);
     var hcx = T0[0] + (sit ? 0.03 : 0.0) + sinA * -0.33, hcy = T0[1] - 0.33 * cosA;
-    hcx = T0[0] + 0.33 * hsc * 0.92 * sinA + headDx; hcy = T0[1] - 0.33 * hsc * 0.92 * cosA;
+    hcx = T0[0] + 0.38 * hsc * 0.92 * sinA + headDx; hcy = T0[1] - 0.38 * hsc * 0.92 * cosA;
 
     // 뒤쪽 머리/후드
     var hr = 0.285 * L.hw, hy = 0.31;
@@ -303,9 +340,9 @@
     // ----- 다리 -----
     function hipPt(side) { var q = tw(side * 0.12 * b, 0.0); return q; }
     function leg(side, gnd) {
-      var hp = hipPt(side), ax = gnd[0] - 0.02, ay = gnd[1] - 0.1 - gnd[2] * 0.25;
+      var hp = hipPt(side), ax = gnd[0] - 0.02, ay = gnd[4] != null ? gnd[4] : gnd[1] - 0.1 - gnd[2] * 0.25;
       var kk = ik(hp[0], hp[1], ax, ay, K1, K2, hp[0] + 1.2, hp[1] - 0.1);
-      var w1 = 0.185 * b, w2 = 0.145 * b;
+      var w1 = 0.16 * b, w2 = 0.125 * b;
       seg(ctx, hp[0], hp[1], kk[0], kk[1], w1 + LW * 2, INK); seg(ctx, kk[0], kk[1], kk[2], kk[3], w2 + LW * 2, INK);
       seg(ctx, hp[0], hp[1], kk[0], kk[1], w1, legCol); seg(ctx, kk[0], kk[1], kk[2], kk[3], w2, legCol);
       // 음영 (오른쪽)
@@ -332,7 +369,7 @@
     var aL = ik(shL[0], shL[1], hL[0], hL[1], L1, L2, pL[0], pL[1]), aR = ik(shR[0], shR[1], hR[0], hR[1], L1, L2, pR[0], pR[1]);
     var sleeveD = [0.34, 0.8, 0.5, 0.18, 0.66, 0.8][s] || 0.34;
     var cuffs = (s === 1 || s === 5 || s === 4);
-    var wu = 0.155 * (0.9 + b * 0.1), wf = 0.118 * (0.9 + b * 0.1);
+    var wu = 0.13 * (0.9 + b * 0.1), wf = 0.1 * (0.9 + b * 0.1);
     function arm(sh, a, hand) {
       var ex = a[0], ey = a[1], hx = a[2], hy2 = a[3];
       var l1 = Math.hypot(ex - sh[0], ey - sh[1]), l2 = Math.hypot(hx - ex, hy2 - ey);
@@ -523,26 +560,20 @@
         ctx.lineWidth = L.bt * (L.female || kid ? 0.75 : 1.15) + LW * 0.4; ctx.strokeStyle = L.age === 2 ? hs(40, 6, 62) : hs(L.hc[0], L.hc[1], L.hc[2] - 6); ctx.lineCap = "round"; ctx.stroke();
       });
       // 눈
-      var squint = e === 2 && (k % 2 === 0);
+      var squint = e === 2 && (k % 3 !== 0);
       [[ex0, 0], [ex1, 1]].forEach(function (E) {
-        var cx3 = E[0] + (kid ? 0 : 0);
-        if (squint) { ctx.beginPath(); ctx.arc(cx3, eyY + 0.025, 0.045, 1.2 * PI, 1.85 * PI); ctx.lineWidth = LW * 1.5; ctx.strokeStyle = INK; ctx.stroke(); return; }
-        var ew = (e === 3 ? 0.07 : 0.066) * (E[1] ? 0.86 : 1.04) * (kid ? 1.1 : 1), eh = e === 3 ? 0.07 : e === 0 ? 0.048 : 0.056;
-        ell(ctx, cx3, eyY, ew, eh); ctx.fillStyle = "#f6f0e2"; ctx.fill(); ctx.lineWidth = LW * 0.45; ctx.strokeStyle = INK; ctx.stroke();
-        ctx.save(); ell(ctx, cx3, eyY, ew, eh); ctx.clip();
-        circ(ctx, cx3 + 0.014, eyY + 0.002, eh * 0.78); ctx.fillStyle = hs(L.irisC[0], L.irisC[1], L.irisC[2]); ctx.fill();
-        circ(ctx, cx3 + 0.016, eyY + 0.003, eh * 0.4); ctx.fillStyle = "#14100c"; ctx.fill();
-        ctx.restore();
-        circ(ctx, cx3 + 0.004, eyY - 0.014, 0.011); ctx.fillStyle = "#fff"; ctx.fill();
-        ctx.beginPath(); ctx.moveTo(cx3 - ew - 0.006, eyY + 0.004); ctx.quadraticCurveTo(cx3, eyY - eh * 1.7, cx3 + ew + 0.006, eyY + 0.004); ctx.lineWidth = LW * 1.0; ctx.strokeStyle = INK; ctx.stroke();
-        if (e === 0) { ctx.beginPath(); ctx.moveTo(cx3 - ew, eyY - 0.015); ctx.lineTo(cx3 + ew, eyY - 0.012); ctx.lineWidth = LW * 0.6; ctx.stroke(); }
-        if (L.female) { ln(ctx, [cx3 + ew + 0.006, eyY + 0.004, cx3 + ew + 0.025, eyY - 0.018], LW * 0.9); }
+        var cx3 = E[0];
+        if (squint) { ctx.beginPath(); ctx.arc(cx3, eyY + 0.022, 0.04, 1.15 * PI, 1.85 * PI); ctx.lineWidth = LW * 1.4; ctx.strokeStyle = INK; ctx.stroke(); return; }
+        var ew = (e === 3 ? 0.052 : 0.04) * (E[1] ? 0.9 : 1.0) * (kid ? 1.15 : 1), eh = e === 3 ? 0.062 : e === 0 ? 0.04 : 0.05;
+        if (e === 3) { circ(ctx, cx3, eyY, 0.062); ctx.fillStyle = "#f6f0e2"; ctx.fill(); ctx.lineWidth = LW * 0.7; ctx.strokeStyle = INK; ctx.stroke(); circ(ctx, cx3 + 0.012, eyY, 0.027); ctx.fillStyle = "#1c140e"; ctx.fill(); }
+        else { ell(ctx, cx3 + 0.008, eyY, ew, eh); ctx.fillStyle = "#1c140e"; ctx.fill(); circ(ctx, cx3 + 0.0, eyY - 0.016, 0.0095); ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fill();
+          ctx.beginPath(); ctx.moveTo(cx3 - ew - 0.012, eyY - 0.004); ctx.quadraticCurveTo(cx3 + 0.005, eyY - eh * 1.75, cx3 + ew + 0.022, eyY - 0.008); ctx.lineWidth = LW * 1.2; ctx.strokeStyle = INK; ctx.stroke(); }
+        if (L.female && e !== 3) { ln(ctx, [cx3 + ew + 0.02, eyY - 0.008, cx3 + ew + 0.04, eyY - 0.026], LW * 0.9); }
       });
       // 코
       var nsz = L.ns, nx0 = fxo + 0.012;
       ctx.beginPath(); ctx.moveTo(nx0 - 0.015, -0.02); ctx.quadraticCurveTo(nx0 - 0.03 * nsz, 0.045, nx0 - 0.0, 0.065 * nsz + 0.01); ctx.lineWidth = LW * 0.6; ctx.strokeStyle = skinD; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(nx0 - 0.03 * nsz, 0.07 + 0.005 * nsz); ctx.quadraticCurveTo(nx0 + 0.005, 0.1 + 0.01 * nsz, nx0 + 0.04 * nsz, 0.07 + 0.005 * nsz); ctx.lineWidth = LW * 1.0; ctx.strokeStyle = INK; ctx.stroke();
-      circ(ctx, nx0 - 0.015 * nsz, 0.082 + 0.005 * nsz, 0.008); ctx.fillStyle = "rgba(40,20,10,.55)"; ctx.fill(); circ(ctx, nx0 + 0.028 * nsz, 0.082 + 0.005 * nsz, 0.008); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(nx0 - 0.02 * nsz, 0.072); ctx.quadraticCurveTo(nx0 + 0.01, 0.095 + 0.01 * nsz, nx0 + 0.035 * nsz, 0.075); ctx.lineWidth = LW * 0.8; ctx.strokeStyle = skinD; ctx.stroke();
       // 수염
       var bcol = hs(L.hc[0], L.hc[1], L.hc[2] - 3);
       if (L.beard === 4 || L.beard === 3) {
@@ -590,7 +621,7 @@
         ctx.lineTo(-hr + 0.01, sideY - 0.02); ctx.closePath();
         fi(ctx, hc, LW);
         ctx.beginPath(); ctx.moveTo(-hr - 0.025, sideY); ctx.bezierCurveTo(-hr - 0.07, -tp * 0.75, -hr * 0.6, -tp * 1.18, 0, -tp * 1.12); ctx.bezierCurveTo(hr * 0.6, -tp * 1.18, hr + 0.07, -tp * 0.75, hr + 0.025, sideY); ctx.closePath();
-        ctx.save(); ctx.clip(); ctx.fillStyle = "rgba(20,10,4,.18)"; ctx.fillRect(0.06, -0.5, 0.4, 0.6); ART.hatch(ctx, [0.0, -0.5, 0.4, 0.5], { gap: 0.05, alpha: 0.3, lw: LW * 0.4, ang: -0.9 });
+        ctx.save(); ctx.clip(); ctx.fillStyle = "rgba(20,10,4,.18)"; ctx.fillRect(0.06, -0.5, 0.4, 0.6); 
         ctx.beginPath(); ctx.moveTo(-hr * 0.7, -tp * 0.85); ctx.quadraticCurveTo(-0.05, -tp * 1.1, hr * 0.3, -tp * 1.0); ctx.lineWidth = LW * 1.8; ctx.strokeStyle = hcL; ctx.globalAlpha = 0.7; ctx.stroke(); ctx.restore();
       }
       function strands(n) { for (var q = 0; q < n; q++) { var t = (q + 0.5) / n, x0 = (t - 0.5) * hr * 1.6; ln(ctx, [x0 * 0.6, -hy - 0.02, x0 * 1.05, -hy * 0.6, x0 * 1.2 + (t - 0.5) * 0.06, hl0 + 0.02], LW * 0.55, INK, "round", 0.55); } }
@@ -652,6 +683,33 @@
     // 팔 (앞)
     if (frL) arm(shL, aL, hL);
     if (frR) arm(shR, aR, hR);
+    if (sp) {
+      ctx.save(); ctx.translate(sp.x, sp.y);
+      if (sp.t === "rod") {
+        ctx.rotate(sp.a); var RL = 2.15;
+        ctx.beginPath(); ctx.moveTo(-0.34, 0); ctx.lineTo(RL, 0); ctx.lineWidth = 0.05; ctx.strokeStyle = INK; ctx.lineCap = "round"; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-0.34, 0); ctx.lineTo(0.5, 0); ctx.lineWidth = 0.044 - LW * 0.4; ctx.strokeStyle = hs(30, 40, 34); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0.5, 0); ctx.lineTo(RL, 0); ctx.lineWidth = 0.02; ctx.strokeStyle = hs(40, 30, 20); ctx.stroke();
+        circ(ctx, 0.08, 0.08, 0.06); fi(ctx, hs(210, 8, 62), LW * 0.8); circ(ctx, 0.08, 0.08, 0.022); ctx.fillStyle = INK; ctx.fill();
+        ctx.restore(); ctx.save();
+        var tx = sp.x + Math.cos(sp.a) * RL, ty = sp.y + Math.sin(sp.a) * RL, ly = Math.min(-0.08, ty + 2.2);
+        ln(ctx, [tx, ty, tx + 0.02, ty + (ly - ty) * 0.5, tx, ly - 0.12], LW * 0.45, INK);
+        circ(ctx, tx, ly, 0.065); fi(ctx, "#f1ece0", LW * 0.7); ctx.save(); circ(ctx, tx, ly, 0.065); ctx.clip(); ctx.fillStyle = "#c7403a"; ctx.fillRect(tx - 0.08, ly - 0.08, 0.16, 0.085); ctx.restore(); circ(ctx, tx, ly, 0.065); ctx.lineWidth = LW * 0.7; ctx.strokeStyle = INK; ctx.stroke();
+      } else if (sp.t === "shovel") {
+        ctx.rotate(sp.a); var SL = sp.len;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(SL - 0.3, 0); ctx.lineWidth = 0.065; ctx.strokeStyle = INK; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(SL - 0.3, 0); ctx.lineWidth = 0.04; ctx.strokeStyle = hs(32, 45, 46); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-0.0, -0.13); ctx.lineTo(0, 0.13); ctx.lineWidth = 0.05; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = 0.026; ctx.strokeStyle = hs(32, 45, 46); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(SL - 0.34, -0.03); ctx.lineTo(SL - 0.34, 0.03); ctx.lineTo(SL - 0.22, 0.03);
+        ctx.beginPath(); ctx.moveTo(SL - 0.34, -0.06); ctx.lineTo(SL - 0.2, -0.17); ctx.quadraticCurveTo(SL + 0.14, -0.2, SL + 0.14, 0); ctx.quadraticCurveTo(SL + 0.14, 0.2, SL - 0.2, 0.17); ctx.lineTo(SL - 0.34, 0.06); ctx.closePath(); fi(ctx, hs(210, 10, 66), LW);
+        ctx.save(); ctx.clip(); ctx.fillStyle = "rgba(52,36,64,.16)"; ctx.fillRect(SL - 0.4, 0.0, 0.6, 0.3); ctx.restore();
+        ln(ctx, [SL - 0.18, -0.07, SL + 0.06, -0.08], LW * 0.5, "rgba(255,255,255,.7)");
+      } else if (sp.t === "fishlow") {
+        ctx.scale(0.75, 0.75); drawItem(ctx, "fish", { k: k, h: o.h, h2: o.h2 }, LW / 0.75);
+      }
+      ctx.restore();
+    }
+    if (itm2 && w && p >= 10) { ctx.save(); ctx.translate(itm2.cx, itm2.cy); ctx.rotate(itm2.rot || 0); if (w === "guitar" || w === "binoc") { /* 이미 방향 포함 */ } drawItem(ctx, w, o, LW); ctx.restore(); }
 
     // 물건
     if (item && w) {

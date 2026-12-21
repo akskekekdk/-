@@ -1,5 +1,5 @@
 // 템플릿 공통 도우미 + 공통 물체(사람) 정보
-export const CHAR = { vn: 4, pn: 10, cy: -1.15, rf: 1.25, diff: true, movable: true };   // 사람(t:"char")
+export const CHAR = { vn: 4, pn: 18, cy: -1.15, rf: 1.25, diff: true, movable: true };   // 사람(t:"char")
 
 export const ANIMAL = { vn: 4, pn: 10, cy: -1.15, rf: 1.3, diff: true, movable: true };   // 의인화 동물(t:"animal")
 

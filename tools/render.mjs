@@ -27,7 +27,9 @@ if (mode === "big") {
 } else if (mode === "chars") {
   const [seed, o, sc] = rest; out = o; scale = +(sc || 2);
   const r = rng(+seed || 1), h = helpers(r), items = ["none", "fish", "wok", "bag", "box", "cup", "bread", "phone", "basket", "tray", "newspaper", "none"];
-  const objs = []; for (let i = 0; i < 12; i++) objs.push({ ...h.char(40 + (i % 4) * 80, 106 + Math.floor(i / 4) * 100, i % 4 === 3 ? 34 : 43, { p: i % 10, w: items[i % items.length], s: i % 6, k: 100 + i * 37 }), i });
+  const page = +(process.env.PAGE || 0), objs = [];
+  const P2 = [[10, "rod"], [11, "book"], [12, "fish"], [12, "knife"], [13, "ball"], [13, "none"], [14, "guitar"], [15, "binoc"], [16, "shovel"], [17, "none"], [17, "none"], [10, "rod"]];
+  for (let i = 0; i < 12; i++) { const [pp, ww] = page === 2 ? [[11, "book"], [12, "fish"], [12, "knife"], [11, "book"]][i % 4] : page ? P2[i] : [i % 10, items[i % items.length]]; objs.push({ ...h.char(40 + (i % 4) * 80, 106 + Math.floor(i / 4) * 100, i % 4 === 3 ? 34 : 43, { p: pp, w: ww, s: (i + page * 2) % 6, k: 100 + i * 37 + page * 11 }), i }); }
   cfg = { mode: "cell", tpl: "__sheet", bgp: {}, objs, scale };
 } else if (mode === "scene") {
   const [seed, o, sc, which] = rest; out = o; scale = +(sc || 1.5);

@@ -61,6 +61,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;box-s
 #dlg .box{background:#10151b;border:1px solid var(--line);border-radius:14px;padding:22px;width:min(92vw,340px);text-align:center}
 #dlg p{margin:0 0 14px;line-height:1.6}
 #ver{position:fixed;left:10px;bottom:6px;font-size:11px;color:#5d6377}
+#cvWrap.zoomed{overflow:auto;align-items:flex-start;justify-content:flex-start;-webkit-overflow-scrolling:touch}
+#cvWrap.zoomed #cvBox{width:240%;max-width:none;max-height:none;flex:none}
+#top b{white-space:nowrap}
+@media(max-width:820px){#top button{padding:6px 8px;font-size:12px}#phase{font-size:12px;white-space:normal;line-height:1.2}#timer{font-size:17px;min-width:48px}#top b{font-size:16px}}
 @media print{body{display:none!important}}
 @media(max-width:820px){#body{flex-direction:column}#side{width:100%;height:36vh;border-left:0;border-top:1px solid var(--line)}#cvBox{max-width:100%}#top{gap:8px;padding:8px 10px}}
 /* ===== THEME: TACTICAL HUD (건메탈 + 앰버) ===== */
@@ -136,6 +140,7 @@ canvas{border-radius:2px}
     <b>특별<span>방</span></b>
     <div id="phase"></div>
     <div class="sp"></div>
+    <button id="zoom" title="확대/축소">🔍 확대</button>
     <div id="viewTog"><button id="vMod" class="on">변경본</button><button id="vOrig">원본</button></div>
     <div id="timer"></div>
   </div>
@@ -393,6 +398,7 @@ cv.addEventListener("pointerdown", (e) => {
   lastClickPt = { x, y };
   send({ t: "click", x, y });
 });
+$("#zoom").onclick = () => { const z = $("#cvWrap").classList.toggle("zoomed"); $("#zoom").textContent = z ? "🔍 축소" : "🔍 확대"; setTimeout(sizeCanvas, 50); };
 $("#vMod").onclick = () => { view = "mod"; dirty = true; onState(); };
 $("#vOrig").onclick = () => { view = "orig"; dirty = true; onState(); };
 
