@@ -84,6 +84,10 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 .p>*{position:relative;z-index:1}.p .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p.me{outline:1px solid var(--acc)}.p.off{opacity:.4}.p .t{color:#7be08f;font-weight:600;font-variant-numeric:tabular-nums}
 #ver{position:fixed;left:10px;bottom:6px;font-size:11px;color:#6b7184;pointer-events:none;z-index:5;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#winner{display:none;position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:8500;align-items:center;gap:14px;max-width:92vw;padding:12px 14px 12px 20px;background:linear-gradient(#ffc12e,#e59d00);color:#15110a;font-weight:800;font-size:18px;border-radius:4px;box-shadow:0 10px 40px #000c,0 0 0 2px #15110a55}
+#winner.open{display:flex;animation:winIn .4s ease-out}
+#winner button{background:#15110a;color:#ffc247;border:0;border-radius:3px;padding:6px 11px;font-size:16px;line-height:1}
+@keyframes winIn{from{transform:translate(-50%,-30px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 #dlg{display:none;position:fixed;inset:0;z-index:9000;background:#05060acc;align-items:center;justify-content:center;padding:16px}
 #dlg.open{display:flex}
 #dlg .box{width:min(86vw,300px);background:#10151b;border:1px solid var(--line);border-radius:14px;padding:20px 18px 16px;text-align:center;box-shadow:0 16px 50px #000b}
@@ -160,7 +164,6 @@ canvas{border-radius:2px}
   <p class="sub"></p>
   <input id="name" placeholder="닉네임" maxlength="12">
   <div class="row"><button id="create" class="acc" style="flex:1">방 만들기</button></div>
-  <label style="display:flex;align-items:center;gap:8px;justify-content:center;margin-top:10px;font-size:14px;color:var(--mut);cursor:pointer"><input type="checkbox" id="hintRoom" style="width:auto"> 힌트방으로 만들기 <span style="font-size:12px">(1인 1회 2×2 힌트)</span></label>
   <div class="row"><input id="code" placeholder="방 코드" maxlength="6" style="text-transform:uppercase"><button id="join">입장</button></div>
   <p id="homeMsg" class="sub" style="margin-top:12px;color:#ffb454"></p>
   <div style="margin-top:18px"><a href="/jan" style="color:var(--acc);font-weight:700;text-decoration:none">🔒 특별방 →</a></div>
@@ -205,6 +208,7 @@ canvas{border-radius:2px}
     </div>
   </div>
 </div>
+<div id="winner"><span id="winTxt"></span><button id="winX" title="닫기">✕</button></div>
 <div id="dlg"><div class="box"><p id="dlgMsg"></p><div class="btns"><button id="dlgNo">취소</button><button id="dlgYes" class="acc">확인</button></div></div></div>
 <div id="ver"></div>
 <button id="logBtn" title="디버그 기록 보기">로그</button>
@@ -229,6 +233,17 @@ document.addEventListener("visibilitychange", () => dbg("visibility", { hidden: 
 addEventListener("pagehide", () => dbg("pagehide", { marks: mcount() }));
 
 // small in-page confirm window (instead of the browser's native dialog)
+function choose(msg, yes, no) {   // true = yes, false = no, null = 닫기(취소)
+  return new Promise((res) => {
+    const dlg = $("#dlg"), Y = $("#dlgYes"), N = $("#dlgNo");
+    $("#dlgMsg").textContent = msg; Y.textContent = yes; N.textContent = no; dlg.classList.add("open"); Y.focus();
+    const done = (v) => { dlg.classList.remove("open"); N.textContent = "취소"; Y.onclick = N.onclick = dlg.onclick = null; removeEventListener("keydown", key, true); res(v); };
+    const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(null); } };
+    addEventListener("keydown", key, true);
+    Y.onclick = () => done(true); N.onclick = () => done(false);
+    dlg.onclick = (e) => { if (e.target === dlg) done(null); };
+  });
+}
 function ask(msg, yes = "확인") {
   return new Promise((res) => {
     const dlg = $("#dlg"), Y = $("#dlgYes"), N = $("#dlgNo");
@@ -316,9 +331,15 @@ function enter(code, hint) {
   sessionStorage.setItem("slRoom", room);
   connect(name);
 }
-$("#create").onclick = () => enter(Math.random().toString(36).slice(2, 8), $("#hintRoom").checked);
+$("#create").onclick = async () => {
+  if (!$("#name").value.trim()) { $("#homeMsg").textContent = "닉네임을 입력하세요"; return; }
+  const hint = await choose("어떤 방으로 만들까요?\n\n💡 힌트방: 1인 1회, 2×2 영역의 정답을 알려줘요\n노힌트방: 힌트 없이 진행", "💡 힌트방", "노힌트방");
+  if (hint === null) return;
+  enter(Math.random().toString(36).slice(2, 8), hint);
+};
 $("#join").onclick = () => enter($("#code").value);
 $("#back").onclick = () => {
+  $("#winner").classList.remove("open");
   dbg("room.leave", { marks: mcount() }); lastKnown = 0;
   const w = ws; room = null; ws = null; puzzle = null; st = null; round = -1;
   try { w?.close(); } catch {}
@@ -340,8 +361,8 @@ function connect(name) {
     if (m.t === "hint" && m.round === round) { hintInfo = { r: m.r, c: m.c, edges: m.edges }; hintPick = false; hintHover = null; draw(); flash("💡 힌트: 파란 영역의 선이 정답이에요 (파란 실선=선 있음, 파란 ✕=선 없음)"); if (st) onState(st); }
     if (m.t === "state") onState(m);
     if (m.t === "answer" && m.round === round && puzzle) {
-      gaveUp = true; marks = {}; for (const e of m.edges) marks[e] = 1; undoStack.length = 0; redoStack.length = 0;
-      changed(false); flash("정답을 표시했어요"); dbg("answer.shown");
+      gaveUp = true; answerEdges = new Set(m.edges); undoStack.length = 0; redoStack.length = 0;
+      changed(false); flash("초록 = 정답, 노랑 = 내가 그린 선 (겹치는 부분은 초록 테두리 안에 노랑)"); dbg("answer.shown");
       if (st) onState(st);
     }
     if (m.t === "chatlog") { $("#chatLog").innerHTML = ""; for (const c of m.msgs) addChat(c); }
@@ -436,8 +457,9 @@ function flash(t) { $("#msg").textContent = t; clearTimeout(flashT); flashT = se
 function fmt(ms) { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 const myself = () => st?.players.find((p) => p.id === pid);
 const amSolved = () => myself()?.solvedAt != null;
-let gaveUp = false, hintInfo = null, hintPick = false, hintHover = null;
+let answerEdges = null, gaveUp = false, hintInfo = null, hintPick = false, hintHover = null;
 const locked = () => amSolved() || gaveUp;
+$("#winX").onclick = () => { sessionStorage.setItem("slWinX", $("#winner").dataset.key || ""); $("#winner").classList.remove("open"); };
 $("#tHint").onclick = () => {
   if (!puzzle || locked() || st?.phase !== "playing") return;
   if (hintPick) { hintPick = false; hintHover = null; }
@@ -460,7 +482,7 @@ function onState(m) {
   $("#start").textContent = m.phase === "lobby" ? "게임 시작" : "새 문제";
   if (m.phase === "playing" && m.round !== round) {
     const before = mcount(), oldRound = round;
-    round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; redoStack.length = 0; wasSolved = false; gaveUp = false; lastLines = -1; hintInfo = null; hintPick = false; hintHover = null;
+    round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; redoStack.length = 0; wasSolved = false; gaveUp = false; answerEdges = null; lastLines = -1; hintInfo = null; hintPick = false; hintHover = null;
     // same round after a page refresh: bring back this player's board
     try {
       const sv = JSON.parse(sessionStorage.getItem("slSave") || "null");
@@ -479,6 +501,15 @@ function onState(m) {
     if (me.lines !== ml && Date.now() - lastSyncAt > 1500) { lastLines = ml; lastSyncAt = Date.now(); send({ t: "progress", lines: ml }); dbg("lines.resync", { server: me.lines, mine: ml }); }
   }
   if (me?.solvedAt != null && !wasSolved) { wasSolved = true; flash("🎉 정답! " + fmt(me.solvedAt)); }
+  // 1등이 나오면 모두에게 알린다 (✕ 를 누를 때까지 표시)
+  {
+    const win = m.phase === "playing" ? [...m.players].filter((p) => p.solvedAt != null).sort((a, b) => a.solvedAt - b.solvedAt)[0] : null;
+    const key = room + "|" + m.startedAt, W = $("#winner");
+    if (win && sessionStorage.getItem("slWinX") !== key) {
+      $("#winTxt").textContent = win.id === pid ? `🏆 1등은 바로 나! ⏱ ${fmt(win.solvedAt)}` : `🏆 1등은 ${win.name}님! ⏱ ${fmt(win.solvedAt)}`;
+      W.dataset.key = key; W.classList.add("open");
+    } else W.classList.remove("open");
+  }
   $("#tUndo").disabled = !undoStack.length || locked();
   $("#tHint").style.display = m.hint ? "" : "none";
   $("#tHint").disabled = !puzzle || locked() || m.phase !== "playing" || (!!hintInfo && !hintPick);
@@ -629,11 +660,19 @@ function draw() {
     const [a, b] = seg(+e), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, d = cell * 0.1;
     ctx.beginPath(); ctx.moveTo(mx - d, my - d); ctx.lineTo(mx + d, my + d); ctx.moveTo(mx + d, my - d); ctx.lineTo(mx - d, my + d); ctx.stroke();
   }
+  // 포기 후: 정답(초록, 굵게)을 먼저 그리고 그 위에 내가 그린 선(노랑, 가늘게)을 얹어 비교한다
+  if (gaveUp && answerEdges) {
+    ctx.save(); ctx.lineCap = "round"; ctx.strokeStyle = "#3fe0a5"; ctx.shadowColor = "#2ee6a6"; ctx.shadowBlur = cell * 0.3;
+    ctx.lineWidth = Math.max(4, cell / 5); ctx.beginPath();
+    for (const e of answerEdges) { const [a, b] = seg(e); ctx.moveTo(...a); ctx.lineTo(...b); }
+    ctx.stroke(); ctx.restore();
+  }
   // lines with a soft glow
+  const cmp = gaveUp && answerEdges;
   ctx.save();
-  ctx.strokeStyle = shown ? "#7ef0c4" : "#ffc247";
-  ctx.shadowColor = shown ? "#2ee6a6" : "#ff9b00"; ctx.shadowBlur = cell * 0.35;
-  ctx.lineWidth = Math.max(2.5, cell / 9);
+  ctx.strokeStyle = solved ? "#7ef0c4" : "#ffc247";
+  ctx.shadowColor = solved ? "#2ee6a6" : "#ff9b00"; ctx.shadowBlur = cmp ? 0 : cell * 0.35;
+  ctx.lineWidth = cmp ? Math.max(1.8, cell / 14) : Math.max(2.5, cell / 9);
   ctx.beginPath();
   for (const [e, v] of Object.entries(marks)) { if (v !== 1) continue; const [a, b] = seg(+e); ctx.moveTo(...a); ctx.lineTo(...b); }
   ctx.stroke();
