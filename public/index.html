@@ -644,7 +644,7 @@ function draw() {
   if (hb) {
     const [x0, y0] = P(hb.r, hb.c);
     ctx.fillStyle = hb.edges ? "rgba(70,150,255,.16)" : "rgba(255,255,255,.12)"; ctx.fillRect(x0, y0, cell * 2, cell * 2);
-    ctx.save(); ctx.strokeStyle = hb.edges ? "#4aa3ff" : "#ffffff88"; ctx.lineWidth = Math.max(1.5, cell / 14); ctx.setLineDash([cell / 5, cell / 7]); ctx.strokeRect(x0, y0, cell * 2, cell * 2); ctx.restore();
+    if (!hb.edges) { ctx.save(); ctx.strokeStyle = "#ffffff88"; ctx.lineWidth = Math.max(1.5, cell / 14); ctx.setLineDash([cell / 5, cell / 7]); ctx.strokeRect(x0, y0, cell * 2, cell * 2); ctx.restore(); }   // 선택 중 미리보기에만 점선
     if (hb.edges) {
       ctx.save(); ctx.lineCap = "round"; ctx.strokeStyle = "#5ab6ff"; ctx.shadowColor = "#2f8cff"; ctx.shadowBlur = cell * 0.3; ctx.lineWidth = Math.max(2.5, cell / 9);
       ctx.beginPath();
