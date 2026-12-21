@@ -16,7 +16,7 @@ export class Jan {
     this.memMs = this.fast ? 5000 : MEM_MS;
     this.findMs = this.fast ? 6000 : FIND_MS;
     this.pw = String(env.ADMIN_PW || "9537");
-    this.s = { open: false, total: 3, round: 0, phase: "idle", endsAt: 0, findStart: 0, orig: null, mod: null, diffs: null, paused: false, remain: 0, pausedAt: 0, scoreOn: true, scored: true, hintOn: false };
+    this.s = { open: false, total: 3, round: 0, phase: "idle", endsAt: 0, findStart: 0, orig: null, mod: null, diffs: null, paused: false, remain: 0, pausedAt: 0, scoreOn: true, scored: true };
     this.af = new Set();        // 관리자가 직접 찾아본 정답(점수 없음)
     this.players = new Map();   // id -> player
     this.waiting = new Map();   // ws -> {id,name}  (방이 열리기 전에 접속한 사람)
@@ -67,7 +67,6 @@ export class Jan {
       switch (m.t) {
         case "click": this.click(me, m, send); break;
         case "flag": this.flag(me, m.why); break;
-        case "hint": this.hint(me, m, send); break;
       }
     });
 
@@ -132,9 +131,6 @@ export class Jan {
       case "resume": this.resume(); break;
       case "peek": if (s.diffs && (s.phase === "memorize" || s.phase === "find")) { try { ws.send(JSON.stringify({ t: "reveal", round: s.round, orig: s.orig, mod: s.mod, diffs: s.diffs, peek: true })); } catch {} } break;
       case "peekoff": this.sendPhaseData(ws, null); break;
-      case "hintmode":
-        if (s.phase !== "memorize" && s.phase !== "find") { s.hintOn = !!m.value; log("hintmode", { on: s.hintOn }); this.persist(); this.broadcast(); }
-        break;
       case "scoring":
         if (s.phase === "idle" || s.phase === "memorize" || s.phase === "find") { s.scoreOn = !!m.value; log("scoring", { on: s.scoreOn }); this.persist(); this.broadcast(); }
         break;
@@ -299,32 +295,6 @@ export class Jan {
     this.sendAdm();
   }
 
-  // 힌트: 그림을 2x2 로 나눈 구역 하나를 골라 그 구역(경계에 걸친 것 포함)의 틀린 곳 위치를 알려준다. 라운드마다 1인 1회.
-  hint(p, m, send) {
-    const s = this.s;
-    if (!s.hintOn || s.phase !== "find" || s.paused || p.cur.hint) return;
-    const q = Number(m.q) | 0;
-    if (q < 0 || q > 3) return;
-    const x0 = (q % 2) * 480, y0 = Math.floor(q / 2) * 320, x1 = x0 + 480, y1 = y0 + 320;
-    const items = [];
-    s.diffs.forEach((d, idx) => {
-      if (p.cur.found.includes(idx)) return;
-      let touch = false, inside = false;
-      for (const g of d.regions) {
-        const rr = Math.max(g.r, 18);
-        if (g.x + rr >= x0 && g.x - rr <= x1 && g.y + rr >= y0 && g.y - rr <= y1) {
-          touch = true;
-          if (g.x - rr >= x0 && g.x + rr <= x1 && g.y - rr >= y0 && g.y + rr <= y1) inside = true;
-        }
-      }
-      if (touch) items.push({ idx, regions: d.regions, edge: !inside });
-    });
-    p.cur.hint = { q, items };
-    log("hint", { id: p.id.slice(0, 6), q, n: items.length });
-    send({ t: "hint", ...p.cur.hint });
-    this.persist();
-  }
-
   flag(p, why) {
     const s = this.s;
     if (s.phase !== "memorize" && s.phase !== "find") return;
@@ -345,7 +315,7 @@ export class Jan {
     const s = this.s;
     const showFound = s.phase === "find" || s.phase === "result" || s.phase === "final";
     return {
-      t: "state", open: s.open, total: s.total, round: s.round, phase: s.phase, endsAt: s.endsAt, paused: s.paused, remain: s.remain, scoreOn: s.scoreOn, scored: s.scored, hintOn: s.hintOn, now: Date.now(), max: MAX_PLAYERS, ndiff: NDIFF,
+      t: "state", open: s.open, total: s.total, round: s.round, phase: s.phase, endsAt: s.endsAt, paused: s.paused, remain: s.remain, scoreOn: s.scoreOn, scored: s.scored, now: Date.now(), max: MAX_PLAYERS, ndiff: NDIFF,
       players: this.ranked().map((p) => ({ id: p.id, name: p.name, total: p.total, online: !!p.ws,
         found: showFound ? p.cur.found.length : 0, last: s.phase === "result" || s.phase === "final" ? p.last : null })),
     };
@@ -370,7 +340,7 @@ export class Jan {
   }
 
   sendMine(p) {
-    try { p.ws?.send(JSON.stringify({ t: "mine", round: this.s.round, found: p.cur.found, wrong: p.cur.wrong, hint: p.cur.hint || null })); } catch {}
+    try { p.ws?.send(JSON.stringify({ t: "mine", round: this.s.round, found: p.cur.found, wrong: p.cur.wrong })); } catch {}
   }
 
   sendPhaseData(ws, p) {
@@ -379,7 +349,7 @@ export class Jan {
     else if (s.phase === "find" && s.mod) send({ t: "scene", round: s.round, kind: "mod", scene: s.mod });
     else if ((s.phase === "result" || s.phase === "final") && s.mod) send({ t: "reveal", round: s.round, orig: s.orig, mod: s.mod, diffs: s.diffs });
     else send({ t: "scene", round: s.round, kind: "none" });
-    if (p) send({ t: "mine", round: s.round, found: p.cur.found, wrong: p.cur.wrong, hint: p.cur.hint || null });
+    if (p) send({ t: "mine", round: s.round, found: p.cur.found, wrong: p.cur.wrong });
     else if (s.phase === "find") send({ t: "mine", round: s.round, found: [...this.af], wrong: 0 });
   }
 

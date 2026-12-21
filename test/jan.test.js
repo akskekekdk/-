@@ -71,20 +71,6 @@ jan.adminMsg(adm, { t: "skip" });
 const q2 = jan.s.diffs; pp.lastClick = 0; jan.click(pp, { x: q2[0].regions[0].x, y: q2[0].regions[0].y }, () => {});
 jan.adminMsg(adm, { t: "skip" }); eq(pp.total, 0, "unscored round adds 0"); eq(pp.last.found, 1, "still records found");
 jan.adminMsg(adm, { t: "scoring", value: true }); pp.ws = null;
-// ---- 힌트방 ----
-jan.adminMsg(adm, { t: "reset" }); jan.adminMsg(adm, { t: "open", value: true });
-const H1 = mkws(); const h1 = jan.doJoin(H1, "h1", "힌"); jan.adminMsg(adm, { t: "config", total: 3 });
-jan.adminMsg(adm, { t: "start" }); jan.adminMsg(adm, { t: "skip" });
-const hs = (q) => { H1.msgs.length = 0; jan.hint(h1, { q }, (o) => H1.msgs.push(o)); return H1.msgs.find((m) => m.t === "hint"); };
-eq(!!hs(0), false, "no hint when hint room off");
-jan.s.phase = "idle"; jan.adminMsg(adm, { t: "hintmode", value: true }); eq(jan.s.hintOn, true, "hint on");
-jan.s.phase = "find";
-const hq = hs(0), dd = jan.s.diffs;
-const inQ = (d, q) => d.regions.some((g) => { const rr = Math.max(g.r, 18), x0 = (q % 2) * 480, y0 = Math.floor(q / 2) * 320; return g.x + rr >= x0 && g.x - rr <= x0 + 480 && g.y + rr >= y0 && g.y - rr <= y0 + 320; });
-eq(hq.items.length, dd.filter((d) => inQ(d, 0)).length, "hint lists all diffs touching quadrant incl. borders");
-eq(!!hs(1), false, "only one hint per round");
-jan.s.phase = "idle"; jan.startRound(); jan.s.phase = "find"; eq(!!hs(3), true, "hint again next round");
-jan.s.phase = "idle"; jan.adminMsg(adm, { t: "hintmode", value: false }); h1.ws = null;
 // 40명 제한
 const ws = []; for (let i = 0; i < 45; i++) { const w = mkws(); ws.push(w); jan.doJoin(w, "x" + i, "p" + i); }
 eq(jan.online(), 40, "cap 40"); eq(ws.filter((w) => w.msgs.some((m) => m.t === "full")).length, 7, "7 rejected");

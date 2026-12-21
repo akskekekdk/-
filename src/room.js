@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { generate, verify, MIN_SIZE, MAX_SIZE } from "./puzzle.js";
+import { generate, verify, MIN_SIZE, MAX_SIZE, hId, vId } from "./puzzle.js";
 
 export const MAX_PLAYERS = 40;
 const GRACE_MS = 30 * 60e3;       // keep an empty room (and its puzzle) this long so reconnects resume
@@ -21,12 +21,13 @@ export class Room extends DurableObject {
     this.emptyAt = 0;
     this.hostLeftAt = 0;
     this.chat = [];   // recent chat messages (memory only)
+    this.hintOn = false; this.hintSet = false;   // 방을 만들 때 정하는 힌트방 옵션
     // survive Durable Object eviction (e.g. everyone refreshes at once)
     ctx.blockConcurrencyWhile(async () => {
       const d = await ctx.storage.get("state");
       if (!d) return;
       this.phase = d.phase; this.puzzle = d.puzzle; this.round = d.round;
-      this.startedAt = d.startedAt; this.hostId = d.hostId; this.code = d.code || "";
+      this.startedAt = d.startedAt; this.hostId = d.hostId; this.code = d.code || ""; this.hintOn = !!d.hintOn; this.hintSet = !!d.hintSet;
       for (const p of d.players) this.players.set(p.id, { ...p, ws: null, offlineAt: p.offlineAt || Date.now() });
       this.emptyAt = d.emptyAt || Date.now(); this.hostLeftAt = Date.now();
       log("restore", { room: this.code, phase: this.phase, round: this.round, players: this.players.size, emptyForMs: Date.now() - this.emptyAt });
@@ -36,8 +37,8 @@ export class Room extends DurableObject {
   persist() {
     this.ctx.storage.put("state", {
       phase: this.phase, puzzle: this.puzzle, round: this.round, startedAt: this.startedAt,
-      hostId: this.hostId, code: this.code, emptyAt: this.emptyAt,
-      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, lines: p.lines, solvedAt: p.solvedAt, joinedAt: p.joinedAt, offlineAt: p.offlineAt, gaveUp: !!p.gaveUp })),
+      hostId: this.hostId, code: this.code, emptyAt: this.emptyAt, hintOn: this.hintOn, hintSet: this.hintSet,
+      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, lines: p.lines, solvedAt: p.solvedAt, joinedAt: p.joinedAt, offlineAt: p.offlineAt, gaveUp: !!p.gaveUp, hint: p.hint || null })),
     }).catch((e) => log("persist.err", { e: String(e) }));
   }
 
@@ -64,7 +65,7 @@ export class Room extends DurableObject {
     if (!online.length) {
       if (now - this.emptyAt >= GRACE_MS) {
         log("cleanup", { room: this.code, phase: this.phase, round: this.round });
-        this.players.clear(); this.phase = "lobby"; this.puzzle = null; this.hostId = null; this.lastPub = ""; this.chat = [];
+        this.players.clear(); this.phase = "lobby"; this.puzzle = null; this.hostId = null; this.lastPub = ""; this.chat = []; this.hintOn = false; this.hintSet = false;
         await this.ctx.storage.deleteAll();
         return;
       }
@@ -82,7 +83,7 @@ export class Room extends DurableObject {
     const online = [...this.players.values()].filter((p) => p.ws).length;
     const body = JSON.stringify({
       code: this.code, host: this.players.get(this.hostId)?.name || "", count: online,
-      max: MAX_PLAYERS, phase: this.phase, size: this.puzzle?.w || null,
+      max: MAX_PLAYERS, phase: this.phase, size: this.puzzle?.w || null, hint: this.hintOn,
     });
     if (body === this.lastPub) return;
     this.lastPub = body;
@@ -106,6 +107,7 @@ export class Room extends DurableObject {
         if (m.t !== "join") return;
         const id = String(m.id || "").slice(0, 40) || crypto.randomUUID();
         const name = String(m.name || "익명").trim().slice(0, 12) || "익명";
+        if (!this.hintSet) { this.hintSet = true; this.hintOn = !!m.hint; this.persist(); }   // 방을 처음 만든 사람이 정한다
         const existing = this.players.get(id);
         if (!existing && [...this.players.values()].filter((p) => p.ws).length >= MAX_PLAYERS) {
           log("full", { room: this.code });
@@ -125,6 +127,7 @@ export class Room extends DurableObject {
         server.send(JSON.stringify({ t: "hello", id }));
         server.send(JSON.stringify({ t: "chatlog", msgs: this.chat }));
         this.broadcast();
+        if (me.hint && this.phase === "playing") server.send(JSON.stringify({ t: "hint", round: this.round, ...me.hint }));
         if (me.gaveUp && this.phase === "playing" && this.puzzle?.solution) server.send(JSON.stringify({ t: "answer", round: this.round, edges: this.puzzle.solution }));
         return;
       }
@@ -137,6 +140,19 @@ export class Room extends DurableObject {
           server.send(JSON.stringify({ t: "answer", round: this.round, edges: this.puzzle.solution }));
           this.broadcast();
           break;
+        case "hint": {   // 2x2 칸 영역 힌트: 영역 안쪽과 경계(바깥 둘레)의 선 12개가 정답인지 알려준다. 라운드마다 1인 1회.
+          if (!this.hintOn || this.phase !== "playing" || me.solvedAt != null || me.gaveUp || me.hint || !this.puzzle?.solution) return;
+          const { w: W, h: H } = this.puzzle, r = Number(m.r) | 0, c = Number(m.c) | 0;
+          if (W < 2 || H < 2 || r < 0 || c < 0 || r > H - 2 || c > W - 2) return;
+          const sol = new Set(this.puzzle.solution), ids = [];
+          for (let i = 0; i <= 2; i++) for (let j = 0; j < 2; j++) ids.push(hId(W, r + i, c + j));
+          for (let i = 0; i < 2; i++) for (let j = 0; j <= 2; j++) ids.push(vId(W, H, r + i, c + j));
+          me.hint = { r, c, edges: ids.map((id) => [id, sol.has(id) ? 1 : 0]) };
+          this.persist();
+          log("hint", { room: this.code, id: me.id.slice(0, 6), round: this.round, r, c });
+          server.send(JSON.stringify({ t: "hint", round: this.round, ...me.hint }));
+          break;
+        }
         case "start":
           if (me.id !== this.hostId) return;
           log("start", { room: this.code, by: me.id.slice(0, 6), size: m.size, prevRound: this.round, players: this.players.size });
@@ -183,7 +199,7 @@ export class Room extends DurableObject {
       log("leave", { room: this.code, id: me.id.slice(0, 6), code: ev?.code, reason: ev?.reason, wasClean: ev?.wasClean, phase: this.phase, lines: me.lines });
       me.ws = null;
       // drop offline players unless they're mid-round with progress
-      if (this.phase === "lobby" || me.solvedAt == null && me.lines === 0 && !me.gaveUp) this.players.delete(me.id);
+      if (this.phase === "lobby" || me.solvedAt == null && me.lines === 0 && !me.gaveUp && !me.hint) this.players.delete(me.id);
       if (this.hostId === me.id) this.hostLeftAt = Date.now();
       me.offlineAt = Date.now();
       const online = [...this.players.values()].filter((p) => p.ws).length;
@@ -204,7 +220,7 @@ export class Room extends DurableObject {
     this.phase = "playing";
     this.round++;
     this.startedAt = Date.now();
-    for (const [id, p] of this.players) { if (!p.ws) this.players.delete(id); else { p.lines = 0; p.solvedAt = null; p.gaveUp = false; } }
+    for (const [id, p] of this.players) { if (!p.ws) this.players.delete(id); else { p.lines = 0; p.solvedAt = null; p.gaveUp = false; p.hint = null; } }
     this.persist();
     this.broadcast();
   }
@@ -215,7 +231,7 @@ export class Room extends DurableObject {
       .sort((a, b) => a.joinedAt - b.joinedAt)
       .map((p) => ({ id: p.id, name: p.name, lines: p.lines, solvedAt: p.solvedAt, online: !!p.ws, g: !!p.gaveUp }));
     const base = { t: "state", phase: this.phase, round: this.round, hostId: this.hostId,
-      startedAt: this.startedAt, now: Date.now(), max: MAX_PLAYERS, players };
+      startedAt: this.startedAt, now: Date.now(), max: MAX_PLAYERS, hint: this.hintOn, players };
     if (this.phase === "playing") { const { solution, ...pz } = this.puzzle; base.puzzle = pz; }
     const msg = JSON.stringify(base);
     for (const p of this.players.values()) { try { p.ws?.send(msg); } catch {} }

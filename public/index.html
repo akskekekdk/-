@@ -160,6 +160,7 @@ canvas{border-radius:2px}
   <p class="sub"></p>
   <input id="name" placeholder="닉네임" maxlength="12">
   <div class="row"><button id="create" class="acc" style="flex:1">방 만들기</button></div>
+  <label style="display:flex;align-items:center;gap:8px;justify-content:center;margin-top:10px;font-size:14px;color:var(--mut);cursor:pointer"><input type="checkbox" id="hintRoom" style="width:auto"> 힌트방으로 만들기 <span style="font-size:12px">(1인 1회 2×2 힌트)</span></label>
   <div class="row"><input id="code" placeholder="방 코드" maxlength="6" style="text-transform:uppercase"><button id="join">입장</button></div>
   <p id="homeMsg" class="sub" style="margin-top:12px;color:#ffb454"></p>
   <div style="margin-top:18px"><a href="/jan" style="color:var(--acc);font-weight:700;text-decoration:none">🔒 특별방 →</a></div>
@@ -187,6 +188,7 @@ canvas{border-radius:2px}
           <button id="tMark"><b>✕</b>마커</button>
           <button id="tUndo" disabled title="되돌리기 (Ctrl+Z / 1)"><b>↶</b>되돌리기</button>
           <button id="tReset"><b>🗑</b>전체 지우기</button>
+          <button id="tHint" style="display:none"><b>💡</b>힌트</button>
           <button id="tGive"><b>🏳</b>포기하기</button>
         </div>
         <div id="wrap"><canvas id="cv"></canvas><div id="wait"><div id="waitBoard"></div><div id="waitTitle"></div><div id="waitSub"></div></div></div>
@@ -293,7 +295,7 @@ async function loadRooms() {
       b.querySelector(".c").textContent = r.code;
       b.querySelector(".m").textContent = "👑 " + (r.host || "?") + " · " + r.count + "/" + r.max + "명";
       const s = b.querySelector(".s");
-      s.textContent = full ? "가득 참" : r.phase === "playing" ? "진행 중 " + (r.size ? r.size + "×" + r.size : "") : "대기 중";
+      s.textContent = (r.hint ? "💡 " : "") + (full ? "가득 참" : r.phase === "playing" ? "진행 중 " + (r.size ? r.size + "×" + r.size : "") : "대기 중");
       if (r.phase === "playing" || full) s.classList.add("go");
       b.onclick = () => enter(r.code);
       box.appendChild(b);
@@ -302,17 +304,19 @@ async function loadRooms() {
 }
 $("#find").onclick = async () => { await loadRooms(); $("#find").textContent = "방 찾기 ↻ 새로고침"; };
 
-function enter(code) {
+let createHint = false;
+function enter(code, hint) {
   const name = $("#name").value.trim();
   if (!name) { $("#homeMsg").textContent = "닉네임을 입력하세요"; return; }
   localStorage.setItem("slName", name);
+  createHint = !!hint;
   room = code.toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!room) { $("#homeMsg").textContent = "방 코드를 입력하세요"; return; }
   undoStack.length = 0; redoStack.length = 0;
   sessionStorage.setItem("slRoom", room);
   connect(name);
 }
-$("#create").onclick = () => enter(Math.random().toString(36).slice(2, 8));
+$("#create").onclick = () => enter(Math.random().toString(36).slice(2, 8), $("#hintRoom").checked);
 $("#join").onclick = () => enter($("#code").value);
 $("#back").onclick = () => {
   dbg("room.leave", { marks: mcount() }); lastKnown = 0;
@@ -327,12 +331,13 @@ $("#back").onclick = () => {
 function connect(name) {
   window.history.replaceState(null, "", "?room=" + room);
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?room=" + room);
-  ws.onopen = () => { dbg("ws.open", { room }); ws.send(JSON.stringify({ t: "join", id: pid, name })); };
+  ws.onopen = () => { dbg("ws.open", { room }); ws.send(JSON.stringify({ t: "join", id: pid, name, hint: createHint })); };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.t === "full") { dbg("ws.full"); room = null; sessionStorage.removeItem("slRoom"); $("#homeMsg").textContent = `방이 가득 찼습니다 (최대 ${m.max}명)`; $("#game").style.display = "none"; $("#home").style.display = "block"; return; }
     if (m.t === "wrong") { dbg("submit.wrong"); flash("아직 정답이 아니에요. 규칙을 다시 확인하세요!"); return; }
     if (m.t === "noanswer") { flash("이 문제는 정답이 저장돼 있지 않아요. 방장이 \"새 문제\"를 누르면 이후부터 가능해요."); return; }
+    if (m.t === "hint" && m.round === round) { hintInfo = { r: m.r, c: m.c, edges: m.edges }; hintPick = false; hintHover = null; draw(); flash("💡 힌트: 파란 영역의 선이 정답이에요 (파란 실선=선 있음, 파란 ✕=선 없음)"); if (st) onState(st); }
     if (m.t === "state") onState(m);
     if (m.t === "answer" && m.round === round && puzzle) {
       gaveUp = true; marks = {}; for (const e of m.edges) marks[e] = 1; undoStack.length = 0; redoStack.length = 0;
@@ -431,8 +436,14 @@ function flash(t) { $("#msg").textContent = t; clearTimeout(flashT); flashT = se
 function fmt(ms) { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 const myself = () => st?.players.find((p) => p.id === pid);
 const amSolved = () => myself()?.solvedAt != null;
-let gaveUp = false;
+let gaveUp = false, hintInfo = null, hintPick = false, hintHover = null;
 const locked = () => amSolved() || gaveUp;
+$("#tHint").onclick = () => {
+  if (!puzzle || locked() || st?.phase !== "playing") return;
+  if (hintPick) { hintPick = false; hintHover = null; }
+  else if (!hintInfo) { hintPick = true; flash("힌트를 볼 2×2 영역의 가운데(점)를 눌러 주세요. 한 번만 쓸 수 있어요."); }
+  draw(); onState(st);
+};
 $("#tGive").onclick = async () => {
   if (!puzzle || locked() || st?.phase !== "playing") return;
   if (!(await ask("포기하고 정답을 볼까요?\n(순위에는 기록되지 않아요)", "포기하기"))) return;
@@ -449,7 +460,7 @@ function onState(m) {
   $("#start").textContent = m.phase === "lobby" ? "게임 시작" : "새 문제";
   if (m.phase === "playing" && m.round !== round) {
     const before = mcount(), oldRound = round;
-    round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; redoStack.length = 0; wasSolved = false; gaveUp = false; lastLines = -1;
+    round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; redoStack.length = 0; wasSolved = false; gaveUp = false; lastLines = -1; hintInfo = null; hintPick = false; hintHover = null;
     // same round after a page refresh: bring back this player's board
     try {
       const sv = JSON.parse(sessionStorage.getItem("slSave") || "null");
@@ -469,6 +480,9 @@ function onState(m) {
   }
   if (me?.solvedAt != null && !wasSolved) { wasSolved = true; flash("🎉 정답! " + fmt(me.solvedAt)); }
   $("#tUndo").disabled = !undoStack.length || locked();
+  $("#tHint").style.display = m.hint ? "" : "none";
+  $("#tHint").disabled = !puzzle || locked() || m.phase !== "playing" || (!!hintInfo && !hintPick);
+  $("#tHint").innerHTML = hintInfo ? "<b>💡</b>힌트 사용함" : hintPick ? "<b>✖</b>힌트 취소" : "<b>💡</b>힌트 (1회)";
   $("#tGive").disabled = !puzzle || locked() || m.phase !== "playing";
   $("#count").textContent = `참가자 ${m.players.filter((p) => p.online).length} / ${m.max}`;
   const ranked = [...m.players].sort((a, b) => (a.solvedAt ?? 1e15) - (b.solvedAt ?? 1e15) || b.lines - a.lines);
@@ -593,6 +607,21 @@ function draw() {
     const k = clues[r * W + c]; if (k < 0) continue;
     ctx.fillText(k, pad + c * cell + cell / 2, pad + r * cell + cell / 2 + cell * 0.03);
   }
+  // 힌트(파란색): 2x2 영역 + 경계의 정답 선
+  const hb = hintInfo || (hintPick && hintHover ? { r: hintHover.r, c: hintHover.c, edges: null } : null);
+  if (hb) {
+    const [x0, y0] = P(hb.r, hb.c);
+    ctx.fillStyle = hb.edges ? "rgba(70,150,255,.16)" : "rgba(255,255,255,.12)"; ctx.fillRect(x0, y0, cell * 2, cell * 2);
+    ctx.save(); ctx.strokeStyle = hb.edges ? "#4aa3ff" : "#ffffff88"; ctx.lineWidth = Math.max(1.5, cell / 14); ctx.setLineDash([cell / 5, cell / 7]); ctx.strokeRect(x0, y0, cell * 2, cell * 2); ctx.restore();
+    if (hb.edges) {
+      ctx.save(); ctx.lineCap = "round"; ctx.strokeStyle = "#5ab6ff"; ctx.shadowColor = "#2f8cff"; ctx.shadowBlur = cell * 0.3; ctx.lineWidth = Math.max(2.5, cell / 9);
+      ctx.beginPath();
+      for (const [id, on] of hb.edges) if (on) { const [a, b] = seg(id); ctx.moveTo(...a); ctx.lineTo(...b); }
+      ctx.stroke(); ctx.shadowBlur = 0; ctx.lineWidth = Math.max(1.5, cell / 22); ctx.beginPath();
+      for (const [id, on] of hb.edges) if (!on) { const [a, b] = seg(id), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, d = cell * 0.11; ctx.moveTo(mx - d, my - d); ctx.lineTo(mx + d, my + d); ctx.moveTo(mx + d, my - d); ctx.lineTo(mx - d, my + d); }
+      ctx.stroke(); ctx.restore();
+    }
+  }
   // x marks
   ctx.lineCap = "round"; ctx.strokeStyle = "#6c7683"; ctx.lineWidth = Math.max(1.5, cell / 22);
   for (const [e, v] of Object.entries(marks)) {
@@ -654,8 +683,16 @@ function applyAct(id, act, stroke) {
   if (want) marks[id] = want; else delete marks[id];
   return true;
 }
+function hintAt(ev) {
+  const rect = cv.getBoundingClientRect(), { w: W, h: H } = puzzle;
+  const fc = (ev.clientX - rect.left - pad) / cell, fr = (ev.clientY - rect.top - pad) / cell;
+  const vc = Math.min(W - 1, Math.max(1, Math.round(fc))), vr = Math.min(H - 1, Math.max(1, Math.round(fr)));
+  return { r: vr - 1, c: vc - 1 };
+}
+cv.addEventListener("pointermove", (ev) => { if (hintPick && puzzle) { hintHover = hintAt(ev); draw(); } });
 cv.addEventListener("pointerdown", (ev) => {
   if (!puzzle || st?.phase !== "playing" || locked()) return;
+  if (hintPick) { ev.preventDefault(); const b = hintAt(ev); hintHover = b; send({ t: "hint", r: b.r, c: b.c }); return; }
   const rect = cv.getBoundingClientRect();
   const id = hit(ev.clientX - rect.left, ev.clientY - rect.top, 0.6);
   if (id == null) return;

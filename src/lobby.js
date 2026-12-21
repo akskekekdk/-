@@ -10,7 +10,7 @@ export class Lobby extends DurableObject {
       if (r.count > 0) {
         await this.ctx.storage.put("room:" + r.code, {
           code: r.code, host: String(r.host || "").slice(0, 12), count: r.count | 0,
-          max: r.max | 0, phase: r.phase, size: r.size || null, updated: Date.now(),
+          max: r.max | 0, phase: r.phase, size: r.size || null, hint: !!r.hint, updated: Date.now(),
         });
       } else {
         await this.ctx.storage.delete("room:" + r.code);
