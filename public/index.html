@@ -358,7 +358,7 @@ function connect(name) {
     if (m.t === "full") { dbg("ws.full"); room = null; sessionStorage.removeItem("slRoom"); $("#homeMsg").textContent = `방이 가득 찼습니다 (최대 ${m.max}명)`; $("#game").style.display = "none"; $("#home").style.display = "block"; return; }
     if (m.t === "wrong") { dbg("submit.wrong"); flash("아직 정답이 아니에요. 규칙을 다시 확인하세요!"); return; }
     if (m.t === "noanswer") { flash("이 문제는 정답이 저장돼 있지 않아요. 방장이 \"새 문제\"를 누르면 이후부터 가능해요."); return; }
-    if (m.t === "hint" && m.round === round) { hintInfo = { r: m.r, c: m.c, edges: m.edges }; hintPick = false; hintHover = null; draw(); flash("💡 힌트: 파란 영역의 선이 정답이에요 (파란 실선=선 있음, 파란 ✕=선 없음)"); if (st) onState(st); }
+    if (m.t === "hint" && m.round === round) { hintInfo = { r: m.r, c: m.c, edges: m.edges }; hintPick = false; hintHover = null; applyHint(); changed(true); flash("💡 힌트 영역은 이미 그려진 것으로 처리돼요 (파란 실선=선, 파란 ✕=선 없음)"); if (st) onState(st); }
     if (m.t === "state") onState(m);
     if (m.t === "answer" && m.round === round && puzzle) {
       gaveUp = true; answerEdges = new Set(m.edges); undoStack.length = 0; redoStack.length = 0;
@@ -450,13 +450,15 @@ $("#tReset").onclick = async () => {
   if (!puzzle || locked()) return;
   if (Object.keys(marks).length && !(await ask("모든 선과 ✕ 표시를\n지울까요?", "전체 지우기"))) return;
   dbg("clear-all", { before: mcount() });
-  marks = {}; undoStack.length = 0; redoStack.length = 0; changed(false);
+  marks = {}; applyHint(); undoStack.length = 0; redoStack.length = 0; changed(false);
 };
 let flashT;
 function flash(t) { $("#msg").textContent = t; clearTimeout(flashT); flashT = setTimeout(() => $("#msg").textContent = "", 3500); }
 function fmt(ms) { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 const myself = () => st?.players.find((p) => p.id === pid);
 const amSolved = () => myself()?.solvedAt != null;
+const hintLock = new Set();   // 힌트로 정해진 선(그려진 것으로 취급, 수정 불가)
+function applyHint() { if (!hintInfo) return; for (const [id, on] of hintInfo.edges) { hintLock.add(id); marks[id] = on ? 1 : 2; } }
 let answerEdges = null, gaveUp = false, hintInfo = null, hintPick = false, hintHover = null;
 const locked = () => amSolved() || gaveUp;
 $("#winX").onclick = () => { sessionStorage.setItem("slWinX", $("#winner").dataset.key || ""); $("#winner").classList.remove("open"); };
@@ -482,7 +484,7 @@ function onState(m) {
   $("#start").textContent = m.phase === "lobby" ? "게임 시작" : "새 문제";
   if (m.phase === "playing" && m.round !== round) {
     const before = mcount(), oldRound = round;
-    round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; redoStack.length = 0; wasSolved = false; gaveUp = false; answerEdges = null; lastLines = -1; hintInfo = null; hintPick = false; hintHover = null;
+    round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; redoStack.length = 0; wasSolved = false; gaveUp = false; answerEdges = null; lastLines = -1; hintInfo = null; hintPick = false; hintHover = null; hintLock.clear();
     // same round after a page refresh: bring back this player's board
     try {
       const sv = JSON.parse(sessionStorage.getItem("slSave") || "null");
@@ -656,7 +658,7 @@ function draw() {
   // x marks
   ctx.lineCap = "round"; ctx.strokeStyle = "#6c7683"; ctx.lineWidth = Math.max(1.5, cell / 22);
   for (const [e, v] of Object.entries(marks)) {
-    if (v !== 2) continue;
+    if (v !== 2 || hintLock.has(+e)) continue;
     const [a, b] = seg(+e), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, d = cell * 0.1;
     ctx.beginPath(); ctx.moveTo(mx - d, my - d); ctx.lineTo(mx + d, my + d); ctx.moveTo(mx + d, my - d); ctx.lineTo(mx - d, my + d); ctx.stroke();
   }
@@ -674,7 +676,7 @@ function draw() {
   ctx.shadowColor = solved ? "#2ee6a6" : "#ff9b00"; ctx.shadowBlur = cmp ? 0 : cell * 0.35;
   ctx.lineWidth = cmp ? Math.max(1.8, cell / 14) : Math.max(2.5, cell / 9);
   ctx.beginPath();
-  for (const [e, v] of Object.entries(marks)) { if (v !== 1) continue; const [a, b] = seg(+e); ctx.moveTo(...a); ctx.lineTo(...b); }
+  for (const [e, v] of Object.entries(marks)) { if (v !== 1 || (hintLock.has(+e) && !gaveUp && !solved)) continue; const [a, b] = seg(+e); ctx.moveTo(...a); ctx.lineTo(...b); }
   ctx.stroke();
   ctx.restore();
   if (solved) {
@@ -715,6 +717,7 @@ function changed(checkSolve) {
 // pointer: click toggles, dragging repeats the first action along edges
 let drag = null;
 function applyAct(id, act, stroke) {
+  if (hintLock.has(id)) return false;
   const cur = marks[id] || 0;
   const want = act === "set1" ? 1 : act === "set2" ? 2 : 0;
   if (cur === want) return false;
@@ -734,7 +737,7 @@ cv.addEventListener("pointerdown", (ev) => {
   if (hintPick) { ev.preventDefault(); const b = hintAt(ev); hintHover = b; send({ t: "hint", r: b.r, c: b.c }); return; }
   const rect = cv.getBoundingClientRect();
   const id = hit(ev.clientX - rect.left, ev.clientY - rect.top, 0.6);
-  if (id == null) return;
+  if (id == null || hintLock.has(id)) return;
   ev.preventDefault();
   const t = ev.button === 2 ? "mark" : tool;
   const cur = marks[id] || 0;
