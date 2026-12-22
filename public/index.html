@@ -67,6 +67,8 @@ canvas{touch-action:none;border-radius:10px;max-width:100%;max-height:100%;box-s
 #tools button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:72px;padding:8px 10px;font-size:12px}
 #tools button b{font-size:18px;line-height:1}
 #tools button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+body.fs #top,body.fs #info,body.fs #msg,body.fs #side,body.fs #ver,body.fs #logBtn{display:none!important}
+body.fs #panel{padding:8px}
 #msg{min-height:20px;font-size:14px;color:#ffb454;margin-top:6px}
 #side{width:250px;background:var(--panel);border-left:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
 #plist{flex:0 1 auto;max-height:42%;overflow:auto}
@@ -191,6 +193,7 @@ canvas{border-radius:2px}
           <button id="tUndo" disabled title="되돌리기 (Ctrl+Z / 1)"><b>↶</b>되돌리기</button>
           <button id="tReset"><b>🗑</b>전체 지우기</button>
           <button id="tHint" style="display:none"><b>💡</b>힌트</button>
+          <button id="tFull"><b>⛶</b>전체화면</button>
           <button id="tGive"><b>🏳</b>포기하기</button>
         </div>
         <div id="wrap"><canvas id="cv"></canvas><div id="wait"><div id="waitBoard"></div><div id="waitTitle"></div><div id="waitSub"></div></div></div>
@@ -338,6 +341,7 @@ $("#create").onclick = async () => {
 };
 $("#join").onclick = () => enter($("#code").value);
 $("#back").onclick = () => {
+  if (document.body.classList.contains("fs")) setFull(false);
   $("#winner").classList.remove("open");
   dbg("room.leave", { marks: mcount() }); lastKnown = 0;
   const w = ws; room = null; ws = null; puzzle = null; st = null; round = -1;
@@ -460,6 +464,14 @@ const hintLock = new Set();   // 힌트로 정해진 선(그려진 것으로 취
 function applyHint() { if (!hintInfo) return; for (const [id, on] of hintInfo.edges) { hintLock.add(id); marks[id] = on ? 1 : 2; } }
 let answerEdges = null, gaveUp = false, hintInfo = null, hintPick = false, hintHover = null;
 const locked = () => amSolved() || gaveUp;
+function setFull(on) {
+  document.body.classList.toggle("fs", on);
+  $("#tFull").innerHTML = on ? "<b>⛶</b>나가기" : "<b>⛶</b>전체화면";
+  try { if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen?.(); } catch {}
+  setTimeout(resize, 80); setTimeout(resize, 400);
+}
+$("#tFull").onclick = () => setFull(!document.body.classList.contains("fs"));
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && document.body.classList.contains("fs")) setFull(false); });
 $("#winX").onclick = () => { sessionStorage.setItem("slWinX", $("#winner").dataset.key || ""); $("#winner").classList.remove("open"); };
 $("#tHint").onclick = () => {
   if (!puzzle || locked() || st?.phase !== "playing") return;
