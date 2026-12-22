@@ -321,6 +321,10 @@ async function loadRooms() {
 }
 $("#find").onclick = async () => { await loadRooms(); $("#find").textContent = "방 찾기 ↻ 새로고침"; };
 
+// 방/판 정보를 sessionStorage 와 localStorage 양쪽에 저장해, 탭이 새로 열려도 방과 내 판을 되살린다
+function setRoomMem(r) { try { sessionStorage.setItem("slRoom", r); localStorage.setItem("slLast", JSON.stringify({ room: r, at: Date.now() })); } catch {} }
+function clearRoomMem() { try { sessionStorage.removeItem("slRoom"); sessionStorage.removeItem("slSave"); localStorage.removeItem("slLast"); localStorage.removeItem("slSaveL"); } catch {} }
+function loadSave() { try { return JSON.parse(sessionStorage.getItem("slSave") || localStorage.getItem("slSaveL") || "null"); } catch { return null; } }
 let createHint = false;
 function enter(code, hint) {
   const name = $("#name").value.trim();
@@ -330,7 +334,7 @@ function enter(code, hint) {
   room = code.toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!room) { $("#homeMsg").textContent = "방 코드를 입력하세요"; return; }
   undoStack.length = 0; redoStack.length = 0;
-  sessionStorage.setItem("slRoom", room);
+  setRoomMem(room);
   connect(name);
 }
 $("#create").onclick = async () => {
@@ -347,7 +351,7 @@ $("#back").onclick = () => {
   const w = ws; room = null; ws = null; puzzle = null; st = null; round = -1;
   try { w?.close(); } catch {}
   undoStack.length = 0; redoStack.length = 0; marks = {};
-  sessionStorage.removeItem("slRoom"); sessionStorage.removeItem("slSave");
+  clearRoomMem();
   $("#game").style.display = "none"; $("#home").style.display = "block";
   window.history.replaceState(null, "", location.pathname);
 };
@@ -358,7 +362,7 @@ function connect(name) {
   ws.onopen = () => { dbg("ws.open", { room }); ws.send(JSON.stringify({ t: "join", id: pid, name, hint: createHint })); };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.t === "full") { dbg("ws.full"); room = null; sessionStorage.removeItem("slRoom"); $("#homeMsg").textContent = `방이 가득 찼습니다 (최대 ${m.max}명)`; $("#game").style.display = "none"; $("#home").style.display = "block"; return; }
+    if (m.t === "full") { dbg("ws.full"); room = null; clearRoomMem(); $("#homeMsg").textContent = `방이 가득 찼습니다 (최대 ${m.max}명)`; $("#game").style.display = "none"; $("#home").style.display = "block"; return; }
     if (m.t === "wrong") { dbg("submit.wrong"); flash("아직 정답이 아니에요. 규칙을 다시 확인하세요!"); return; }
     if (m.t === "noanswer") { flash("이 문제는 정답이 저장돼 있지 않아요. 방장이 \"새 문제\"를 누르면 이후부터 가능해요."); return; }
     if (m.t === "hint" && m.round === round) { hintInfo = { r: m.r, c: m.c, edges: m.edges }; hintPick = false; hintHover = null; applyHint(); changed(true); flash("💡 힌트 영역은 이미 그려진 것으로 처리돼요 (파란 실선=선, 파란 ✕=선 없음)"); if (st) onState(st); }
@@ -460,6 +464,7 @@ function flash(t) { $("#msg").textContent = t; clearTimeout(flashT); flashT = se
 function fmt(ms) { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 const myself = () => st?.players.find((p) => p.id === pid);
 const amSolved = () => myself()?.solvedAt != null;
+let lastTouch = 0;
 const hintLock = new Set();   // 힌트로 정해진 선(그려진 것으로 취급, 수정 불가)
 function applyHint() { if (!hintInfo) return; for (const [id, on] of hintInfo.edges) { hintLock.add(id); marks[id] = on ? 1 : 2; } }
 let answerEdges = null, gaveUp = false, hintInfo = null, hintPick = false, hintHover = null;
@@ -490,6 +495,7 @@ function onState(m) {
   const sig = `${m.phase}|${m.round}|${m.startedAt}|${m.hostId}`;
   if (sig !== lastSig) { lastSig = sig; dbg("state", { phase: m.phase, round: m.round, mine: round, startedAt: m.startedAt, host: (m.hostId || "").slice(0, 6), me: pid.slice(0, 6), players: m.players.length, marks: mcount() }); }
   st = m; offset = m.now - Date.now();
+  if (room && Date.now() - lastTouch > 20000) { lastTouch = Date.now(); setRoomMem(room); }
   const host = m.hostId === pid;
   $("#start").style.display = $("#sizePick").style.display = host ? "" : "none";
   $("#start").textContent = m.phase === "lobby" ? "게임 시작" : "새 문제";
@@ -498,7 +504,7 @@ function onState(m) {
     round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; redoStack.length = 0; wasSolved = false; gaveUp = false; answerEdges = null; lastLines = -1; hintInfo = null; hintPick = false; hintHover = null; hintLock.clear();
     // same round after a page refresh: bring back this player's board
     try {
-      const sv = JSON.parse(sessionStorage.getItem("slSave") || "null");
+      const sv = loadSave();
       if (sv && sv.room === room && sv.startedAt === m.startedAt) { marks = sv.marks || {}; undoStack = sv.undo || []; }
     } catch {}
     resize();
@@ -713,7 +719,7 @@ function hit(x, y, tol) {
 
 let lastLines = -1;
 function saveLocal() {
-  try { sessionStorage.setItem("slSave", JSON.stringify({ room, startedAt: st?.startedAt, marks, undo: undoStack })); } catch {}
+  try { const j = JSON.stringify({ room, startedAt: st?.startedAt, marks, undo: undoStack }); sessionStorage.setItem("slSave", j); localStorage.setItem("slSaveL", j); } catch {}
 }
 function changed(checkSolve) {
   draw();
@@ -807,17 +813,28 @@ async function checkIdle() {
   else $("#back").onclick();
 }
 setInterval(checkIdle, 30000);
+// 앱 전환·절전에서 돌아오면 끊긴 연결을 바로 다시 잇는다 (메인으로 튕기지 않게)
+function wake() { if (room && (!ws || ws.readyState > 1)) { dbg("wake.reconnect"); connect(localStorage.getItem("slName") || ""); } }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
+addEventListener("online", wake);
+addEventListener("pageshow", wake);
 setInterval(() => { const n = mcount(); if (n !== lastKnown) { dbg("marks.UNEXPECTED", { from: lastKnown, to: n }); lastKnown = n; } }, 1000);
 
 resize();
 
 // page refresh: go straight back into the room this tab was in
 {
-  const saved = sessionStorage.getItem("slRoom");
+  let saved = sessionStorage.getItem("slRoom");
+  if (!saved) {   // 탭이 새로 열렸어도(브라우저가 탭을 정리했거나 앱 전환 후 복원) 방금 있던 방이면 다시 들어간다
+    try {
+      const L = JSON.parse(localStorage.getItem("slLast") || "null"), age = L ? Date.now() - L.at : Infinity;
+      if (L && ((q && q.toUpperCase() === L.room && age < 12 * 3600e3) || (!q && age < 30 * 60e3))) saved = L.room;
+    } catch {}
+  }
   if (saved && (!q || q.toUpperCase() === saved) && $("#name").value.trim()) enter(saved);
 }
 
-{ let sv = null; try { sv = JSON.parse(sessionStorage.getItem("slSave") || "null"); } catch {}
+{ const sv = loadSave();
   dbg("load", { room: sessionStorage.getItem("slRoom"), saved: sv ? { startedAt: sv.startedAt, marks: Object.keys(sv.marks || {}).length } : null, me: pid.slice(0, 6) }); }
 
 fetch("/version.json", { cache: "no-store" }).then((r) => r.json()).then((v) => {
