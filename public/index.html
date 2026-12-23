@@ -103,7 +103,7 @@ body.fs #panel{padding:8px}
 #logDlg .btns{display:flex;gap:8px;justify-content:flex-end}
 #cover{display:none;position:fixed;inset:0;z-index:9999;background:#000;cursor:pointer}
 #cover img{width:100%;height:100%;object-fit:contain;display:block}
-@media(max-width:760px){#side{flex-direction:row}#plist{width:42%;max-height:none}#chat{border-top:0;border-left:1px solid var(--line);padding:0 0 0 10px}#stage{flex-direction:column}#tools{flex-direction:row;order:2;justify-content:center}#tools button{min-width:60px;padding:7px 6px}#game{flex-direction:column}#side{width:100%;height:34vh;border-left:0;border-top:1px solid var(--line)}#top .brand small{display:none}}
+@media(max-width:760px){#side{flex-direction:row}#plist{width:42%;max-height:none}#chat{border-top:0;border-left:1px solid var(--line);padding:0 0 0 10px}#stage{flex-direction:column}#tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;order:2;width:100%;max-width:440px}#tools button{min-width:0;width:100%;padding:6px 2px;font-size:11px}#tools button b{font-size:16px}#game{flex-direction:column}#side{width:100%;height:34vh;border-left:0;border-top:1px solid var(--line)}#top .brand small,#top .brand i{display:none}#top{gap:8px;padding:8px 10px}#top .brand{min-width:0;overflow:hidden;white-space:nowrap}#top .brand b{font-size:17px}#top button{padding:8px 10px;font-size:13px}}
 /* ===== THEME: TACTICAL HUD (건메탈 + 앰버) ===== */
 :root{--bg:#080a0d;--panel:#0f1318;--line:#262d36;--txt:#e8ebf0;--mut:#7f8a97;--acc:#f2a900;--accd:#c88700}
 body{font-family:"Bahnschrift","Segoe UI","Noto Sans KR","Apple SD Gothic Neo",system-ui,sans-serif;letter-spacing:.2px;
