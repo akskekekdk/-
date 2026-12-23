@@ -67,7 +67,7 @@ function deadWindows(counts, W, H) {
 export function generate(size = 11, withSolution = false) {
   size = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Number(size) | 0 || 10));
   const W = size, H = size;
-  let best = null;
+  let best = null, fallback = null;
   for (let attempt = 0; attempt < 60; attempt++) {
     const g = new Uint8Array(W * H);
     g[randInt(H) * W + randInt(W)] = 1;
@@ -99,9 +99,12 @@ export function generate(size = 11, withSolution = false) {
     for (let r = 0; r < H; r++)
       for (let c = 0; c < W; c++) counts.push(cellEdges(W, H, r, c).filter((e) => sol.has(e)).length);
     const dead = deadWindows(counts, W, H);
+    // 7x7 이상은 0 이 들어갈 수 있는 풀이(선이 닿지 않는 칸이 있는 풀이)만 쓴다
+    if (W >= 7 && !counts.includes(0)) { if (!fallback || dead < fallback.dead) fallback = { sol, counts, dead }; continue; }
     if (!best || dead < best.dead) best = { sol, counts, dead };
     if (dead === 0) break;
   }
+  if (!best) best = fallback;
   if (!best) throw new Error("generation failed");
   {
     const { sol, counts } = best;
@@ -128,6 +131,11 @@ export function generate(size = 11, withSolution = false) {
           clues[i] = counts[i];
         }
       }
+    // 7x7 이상: 0 힌트가 최소 하나는 보이게 한다
+    if (W >= 7 && !clues.some((k, i) => k === 0)) {
+      const zs = counts.map((k, i) => (k === 0 ? i : -1)).filter((i) => i >= 0);
+      if (zs.length) clues[zs[randInt(zs.length)]] = 0;
+    }
     const out = { w: W, h: H, clues };
     if (withSolution) out.solution = [...sol];
     return out;
