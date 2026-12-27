@@ -53,7 +53,7 @@ function drawLock(el, v, c, open, rv, msg) {
 }
 function textForm(el, c, go) {
   const f = el.querySelector("form"); if (!f) return; const i = f.querySelector("input");
-  i.value = c.L.t || ""; i.oninput = () => (c.L.t = i.value); f.onsubmit = (e) => { e.preventDefault(); if (!i.value.trim()) return; go(i.value.trim()); c.L.t = ""; i.value = ""; i.focus(); };
+  i.value = c.L.t || ""; i.oninput = () => (c.L.t = i.value); f.onsubmit = (e) => { e.preventDefault(); if (!i.value.trim()) return; if (go(i.value.trim()) === false) return; c.L.t = ""; i.value = ""; i.focus(); };
   if (!c.L.f) { c.L.f = 1; i.focus({ preventScroll: true }); }
 }
 const SHOW = { "*": "×", "/": "÷", "-": "−" };
@@ -65,31 +65,41 @@ function drawWires(el, v, c, open, rv, msg) {
   const { n, ends } = v.q, S = 60, L = c.L;
   if (!L.paths) L.paths = ends.map(() => []);
   const paths = rv ? v.key.sol : L.paths, xy = (i) => [(i % n) * S + S / 2, Math.floor(i / n) * S + S / 2];
-  const pic = () => `${Array.from({ length: n * n }, (_, i) => `<rect x="${(i % n) * S + 1}" y="${Math.floor(i / n) * S + 1}" width="${S - 2}" height="${S - 2}" fill="#141a21" stroke="#2b343f"/>`).join("")}${paths.map((p, k) => (p.length > 1 ? `<polyline points="${p.map((i) => xy(i).join()).join(" ")}" fill="none" stroke="${rgb[k]}" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>` : "")).join("")}${ends.flatMap((e, k) => e.map((i) => { const [x, y] = xy(i); return `<circle cx="${x}" cy="${y}" r="20" fill="${rgb[k]}"/><text x="${x}" y="${y + 7}" text-anchor="middle" font-size="20" font-weight="900" fill="#10131a">${"ABCDEF"[k]}</text>`; })).join("")}`;
-  el.innerHTML = `${msg}<svg viewBox="0 0 ${n * S} ${n * S}" style="width:min(100%,440px);touch-action:none;cursor:pointer" role="img" aria-label="전선 판">${pic()}</svg>${open ? '<p class="mut">단자에서 끌어서 이으세요. 단자를 다시 누르면 그 전선이 지워집니다.</p><button id="clr">모두 지우기</button>' : ""}`;
+  const pic = () => `${Array.from({ length: n * n }, (_, i) => `<rect x="${(i % n) * S + 1}" y="${Math.floor(i / n) * S + 1}" width="${S - 2}" height="${S - 2}" fill="#141a21" stroke="#2b343f"/>`).join("")}${paths.map((p, k) => (p.length > 1 ? `<polyline points="${p.map((i) => xy(i).join()).join(" ")}" fill="none" stroke="${rgb[k]}" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>` : "")).join("")}${ends.flatMap((e, k) => e.map((i) => { const [x, y] = xy(i); return `<circle cx="${x}" cy="${y}" r="20" fill="${rgb[k]}"/><text x="${x}" y="${y + 7}" text-anchor="middle" font-size="20" font-weight="900" fill="#10131a">${"ABCDEF"[k]}</text>`; })).join("")}${open && L.kc != null ? `<rect x="${(L.kc % n) * S + 3}" y="${Math.floor(L.kc / n) * S + 3}" width="${S - 6}" height="${S - 6}" fill="none" stroke="#fff" stroke-width="${L.grab ? 5 : 2}"/>` : ""}`;
+  el.innerHTML = `${msg}<svg viewBox="0 0 ${n * S} ${n * S}" class="bd" style="touch-action:none;cursor:pointer" ${open ? 'tabindex="0" role="application"' : 'role="img"'} aria-label="전선 판. 화살표로 움직이고 스페이스로 전선을 잡거나 놓습니다">${pic()}</svg>${open ? '<p class="mut">단자에서 끌어서 이으세요. 단자를 다시 누르면 그 전선이 지워집니다. 키보드는 화살표와 스페이스를 씁니다.</p><button id="clr">모두 지우기</button>' : ""}`;
   if (!open) return;
   const svg = el.querySelector("svg"); let cur = -1;
   const at = (e) => { const b = svg.getBoundingClientRect(), x = Math.floor(((e.clientX - b.left) / b.width) * n), y = Math.floor(((e.clientY - b.top) / b.height) * n); return x < 0 || y < 0 || x >= n || y >= n ? -1 : y * n + x; };
   const adj = (a, b) => (Math.abs(a - b) === n || (Math.abs(a - b) === 1 && Math.floor(a / n) === Math.floor(b / n)));
   const paint = () => { svg.innerHTML = pic(); };
-  svg.onpointerdown = (e) => {
-    const i = at(e), k = ends.findIndex((x) => x.includes(i)); if (i < 0) return; e.preventDefault(); svg.setPointerCapture(e.pointerId);
+  const down = (i) => {
+    const k = ends.findIndex((x) => x.includes(i));
     if (k >= 0) { paths[k] = [i]; cur = k; } else { cur = paths.findIndex((p) => p.includes(i)); if (cur >= 0) paths[cur] = paths[cur].slice(0, paths[cur].indexOf(i) + 1); }
     paint();
   };
-  svg.onpointermove = (e) => {
-    if (cur < 0) return; const i = at(e), p = paths[cur], last = p.at(-1); if (i < 0 || i === last) return;
+  const step = (i) => {
+    if (cur < 0) return; const p = paths[cur], last = p.at(-1); if (i < 0 || i === last) return;
     const back = p.indexOf(i); if (back >= 0) { paths[cur] = p.slice(0, back + 1); paint(); return; }
     if (!adj(last, i) || (p.length > 1 && ends[cur].includes(last))) return;
     const k = ends.findIndex((x) => x.includes(i)); if (k >= 0 && k !== cur) return;
     paths.forEach((q, j) => { const x = q.indexOf(i); if (j !== cur && x >= 0) paths[j] = q.slice(0, x); });
     p.push(i); paint();
   };
-  svg.onpointerup = svg.onpointercancel = () => {
+  let px = null;
+  svg.onpointerdown = (e) => { const i = at(e); if (i < 0) return; e.preventDefault(); svg.setPointerCapture(e.pointerId); L.kc = null; px = [e.clientX, e.clientY]; down(i); };
+  // 빠르게 움직이면 중간 칸의 신호가 빠지므로 지나온 길을 촘촘히 채운다
+  svg.onpointermove = (e) => { if (cur < 0 || !px) return; const [x, y] = px, dx = e.clientX - x, dy = e.clientY - y, m = Math.ceil(Math.hypot(dx, dy) / 8) || 1; for (let t = 1; t <= m; t++) step(at({ clientX: x + (dx * t) / m, clientY: y + (dy * t) / m })); px = [e.clientX, e.clientY]; };
+  svg.onkeydown = (e) => {
+    const go = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!go && e.key !== " " && e.key !== "Enter") return; e.preventDefault(); L.kc ??= 0;
+    if (go) { const x = (L.kc % n) + go[0], y = Math.floor(L.kc / n) + go[1]; if (x < 0 || y < 0 || x >= n || y >= n) return; L.kc = y * n + x; step(L.kc); paint(); }
+    else if (L.grab) { L.grab = false; up(); paint(); } else { down(L.kc); L.grab = cur >= 0; paint(); }
+  };
+  svg.onfocus = () => { if (svg.matches(":focus-visible")) { L.kc ??= 0; paint(); } };
+  const up = svg.onpointerup = svg.onpointercancel = () => {
     if (cur < 0) return; cur = -1;
     if (paths.reduce((s, p) => s + p.length, 0) === n * n && paths.every((p, k) => ends[k].every((x) => p.includes(x)))) c.act({ paths });
   };
-  el.querySelector("#clr").onclick = () => { L.paths = ends.map(() => []); c.redraw(); };
+  el.querySelector("#clr").onclick = () => { L.paths = ends.map(() => []); L.grab = false; c.redraw(); };
 }
 
 const turnMsg = (v, c) => (c.over ? "" : `<p class="big">${v.turn === c.seat ? '<span class="ok">내 차례</span>' : `${c.name(v.turn)}의 차례`}</p>`);
@@ -149,7 +159,7 @@ export const DRAW = {
   ranch: race((el, v, c, open, rv, msg) => {
     const { n, L: lim, val } = v.q, sel = new Set(v.mine?.fb[0]?.sel || (c.L.sel ||= [])); let per = 0, sum = 0;
     for (const i of sel) { sum += val[i]; for (const [j, ok] of [[i - n, i >= n], [i + n, i < n * n - n], [i - 1, i % n > 0], [i + 1, i % n < n - 1]]) if (!ok || !sel.has(j)) per++; }
-    el.innerHTML = `<p class="big">울타리 <span class="${per > lim ? "bad" : "ok"}">${per}/${lim}</span> · 합계 ${sum}</p>${grid(n, val.map((x, i) => cell(i, sel.has(i) ? "pick" : "", `<span class="${x < 0 ? "bad" : ""}">${x}</span>`, !open)))}${open ? '<button id="ok" class="acc">목장 확정</button>' : ""}${msg}${rv ? `<p class="mut">기준 최고 합계 ${v.key.top}</p>` : ""}`;
+    el.innerHTML = `<p class="big">울타리 <span class="${per > lim ? "bad" : "ok"}">${per}/${lim}</span> · 합계 ${sum}</p>${grid(n, val.map((x, i) => cell(i, sel.has(i) ? "pick" : "", `<span class="${x < 0 && !sel.has(i) ? "bad" : ""}">${x}</span>`, !open)))}${open ? '<button id="ok" class="acc">목장 확정</button>' : ""}${msg}${rv ? `<p class="mut">기준 최고 합계 ${v.key.top}</p>` : ""}`;
     on(el, "[data-i]", (d) => { const a = c.L.sel, k = a.indexOf(+d.i); k >= 0 ? a.splice(k, 1) : a.push(+d.i); c.redraw(); }); on(el, "#ok", () => c.act({ sel: c.L.sel }));
   }),
   wires: race(drawWires),
@@ -201,7 +211,7 @@ export const DRAW = {
   march(el, v, c) {
     const L = c.L, flip = c.seat === 1, mine = c.can && v.turn === c.seat, to = L.f != null ? v.moves[L.f] || [] : [];
     const order = Array.from({ length: 30 }, (_, i) => (flip ? 29 - i : i));
-    el.innerHTML = `${turnMsg(v, c)}<p class="mut">${v.ply}/80수 · 내 말은 위쪽으로 나아갑니다</p><div style="width:min(100%,360px)">${grid(5, order.map((i) => { const p = v.b[i]; return cell(i, `${(Math.floor(i / 5) + i % 5) % 2 ? "dk" : ""} ${L.f === i ? "on" : ""} ${to.includes(i) ? "can" : ""} ${v.last?.includes(i) ? "last" : ""}`, p ? stone(p[0], p[1] || "왕") : "", !(mine && (to.includes(i) || p?.[0] === c.seat))); }), "check")}</div>`;
+    el.innerHTML = `${turnMsg(v, c)}<p class="mut">${v.ply}/80수 · 내 말은 위쪽으로 나아갑니다</p><div style="width:min(100%,360px,max(220px,83dvh - 125px))">${grid(5, order.map((i) => { const p = v.b[i]; return cell(i, `${(Math.floor(i / 5) + i % 5) % 2 ? "dk" : ""} ${L.f === i ? "on" : ""} ${to.includes(i) ? "can" : ""} ${v.last?.includes(i) ? "last" : ""}`, p ? stone(p[0], p[1] || "왕") : "", !(mine && (to.includes(i) || p?.[0] === c.seat))); }), "check")}</div>`;
     on(el, "[data-i]", (d) => { const i = +d.i; if (to.includes(i)) c.act({ f: L.f, t: i }); else { L.f = i; c.redraw(); } });
   },
 };

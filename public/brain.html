@@ -13,7 +13,7 @@ button{white-space:nowrap;background:linear-gradient(#1c232b,#141a21);color:var(
 button:hover{border-color:#4a5868}
 button.acc{background:linear-gradient(#ffc12e,#e59d00);border-color:#ffc12e;color:#15110a}
 button.on{border-color:var(--acc);background:#3a2d08}
-button:disabled{opacity:.35;cursor:default}
+button:disabled{opacity:.35;cursor:default}button.on:disabled,button.right:disabled{opacity:1}button[data-i]:not(.cell):not(.on):not(.right):disabled{opacity:.75}
 button:focus-visible,input:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid #ffc247;outline-offset:1px}
 input{background:#0a0d11;border:1px solid #2b333d;border-radius:3px;color:#eef1f5;padding:11px 12px;min-width:0}
 a{color:var(--acc);text-decoration:none;font-weight:700}
@@ -32,13 +32,13 @@ h2{font-size:15px;color:var(--acc);margin:26px 0 10px;letter-spacing:1px}
 #clock{font-variant-numeric:tabular-nums;font-weight:800;font-size:20px;color:var(--acc);min-width:42px;text-align:right}#clock.low{color:var(--bad)}
 #body{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:14px;max-width:1080px;margin:0 auto;padding:14px}
 #stage{display:flex;flex-direction:column;align-items:center;gap:12px;min-width:0;text-align:center}
-#stage p{margin:0;line-height:1.5}
+#stage p{margin:0;line-height:1.5;max-width:100%;overflow-wrap:anywhere}#stage:focus{outline:0}#gin{scroll-margin-top:70px}
 #people{display:flex;flex-direction:column;gap:4px}
 .p{display:flex;gap:7px;align-items:center;background:#131920;border-left:3px solid #2b343f;padding:7px 9px;font-size:14px}
-.p.me{background:#1b1a12}.p.off{opacity:.45}.p .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.p b{color:#ffc247;font-variant-numeric:tabular-nums}.p i{font-style:normal;font-size:12px;color:var(--mut)}
+.p.me{background:#1b1a12}.p.off{opacity:.45}.p .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.p b{color:#ffc247;font-variant-numeric:tabular-nums}.p i{font-style:normal;white-space:nowrap;font-size:12px;color:var(--mut)}
 .big{font-size:22px;font-weight:800}.mut{color:var(--mut);font-size:14px}.ok{color:var(--ok)}.bad{color:var(--bad)}
 .rules{text-align:left;max-width:520px;margin:0;padding-left:20px;line-height:1.7;color:#c6cdd6;font-size:14px}
-.grid{display:grid;width:min(100%,440px);gap:3px}
+.grid,.bd{width:min(100%,440px,max(284px,100dvh - 150px))}.grid{display:grid;gap:3px}
 .cell{aspect-ratio:1;padding:0;display:flex;align-items:center;justify-content:center;border-radius:3px;font-size:clamp(13px,4vw,20px);min-width:0;user-select:none}
 .cell.fill{background:#d99a10;border-color:#ffc12e}.cell.pick{background:#2b78b5;border-color:#6cc0ff}.cell.right{box-shadow:inset 0 0 0 3px var(--ok)}
 .cell.gone{background:#05070a;border-color:#11161c;opacity:.6}.cell.can{box-shadow:inset 0 0 0 2px var(--acc)}.cell.last{outline:2px solid #fff9;outline-offset:-2px}
@@ -48,7 +48,8 @@ h2{font-size:15px;color:var(--acc);margin:26px 0 10px;letter-spacing:1px}
 .sw{height:84px;border-radius:4px}
 svg{display:block;max-width:100%}
 #toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);background:#2a1414;border:1px solid #a14646;padding:10px 16px;border-radius:4px;display:none;z-index:20;max-width:90vw}
-#ver{position:fixed;left:10px;bottom:6px;font-size:11px;color:#7a8291}
+#net{display:none;position:fixed;top:0;left:0;right:0;z-index:30;padding:9px;text-align:center;background:#7a2a2a;color:#fff;font-weight:700}
+#ver{background:#080a0dcc;padding:1px 4px;border-radius:3px;position:fixed;left:10px;bottom:6px;font-size:11px;color:#7a8291}
 /* 종류별 강조색 */
 body[data-kind=mind]{--acc:#c79bff}body[data-kind=board]{--acc:#5fc4ff}
 [data-kind=mind] button.acc{background:linear-gradient(#d6b5ff,#a874ee);border-color:#d6b5ff}[data-kind=board] button.acc{background:linear-gradient(#8fd8ff,#3aa5e6);border-color:#8fd8ff}
@@ -75,17 +76,19 @@ button.pcard.on,[data-kind=mind] button.pcard.on{background:var(--acc);color:#15
 #gready{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%}#rdy,#go{min-width:min(100%,300px);padding:15px;font-size:17px}
 dialog{background:#10151b;color:var(--txt);border:1px solid #39434f;border-radius:8px;padding:18px;width:min(94vw,580px);max-height:92vh;text-align:center}dialog::backdrop{background:#000b}#gclose{margin-top:14px;min-width:160px}
 /* 대기실·결과 */
-.hero h2{font-size:28px;color:var(--txt);margin:8px 0;letter-spacing:0}.hero .gi{font-size:60px}.codebox{display:flex;gap:14px;align-items:center;border:1px dashed #46515e;padding:9px 20px;border-radius:6px}.codebox b{font-size:24px;letter-spacing:4px}
+.hero h2{font-size:28px;color:var(--txt);margin:8px 0;letter-spacing:0}.hero .gi{font-size:60px}.codebox{display:flex;gap:14px;align-items:center;border:1px dashed #46515e;padding:9px 20px;border-radius:6px}.codebox>*{white-space:nowrap}.codebox b{font-size:24px;letter-spacing:4px}
 .lv{display:flex}.lv button{border-radius:0;min-width:84px}.lv button.on:disabled{opacity:1}#sel{padding:9px;background:#141a21;color:#fff;border:1px solid #2e3844;font:inherit}
 #cnt{font-size:110px;font-weight:900;color:var(--acc);margin:60px 0!important}
-.fin{position:relative;width:100%;display:flex;flex-direction:column;align-items:center;gap:12px;padding-bottom:18px;border-bottom:1px solid #232b35;overflow:hidden}.title{font-size:30px;font-weight:900}
-.podium{list-style:none;padding:0;margin:0;width:min(100%,360px)}.podium li{display:flex;gap:12px;align-items:center;padding:10px 14px;background:#161c24;margin-bottom:4px;border-radius:4px}.podium li.me{outline:1px solid var(--acc)}.podium b{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis}.podium em{font-style:normal;font-weight:800;color:var(--acc)}
-.stars{font-size:38px;color:#2f3843}.stars .on{color:#ffc53d}.bars{display:flex;gap:7px;align-items:flex-end;min-height:96px}.bars div{display:flex;flex-direction:column;align-items:center;font-size:12px;width:28px}.bars i{width:100%;background:var(--acc);border-radius:2px 2px 0 0}.bars small{color:var(--mut)}
+.fin{position:relative;width:100%;display:flex;flex-direction:column;align-items:center;gap:12px;padding-bottom:18px;border-bottom:1px solid #232b35;overflow:hidden}.title{font-size:30px;font-weight:900;max-width:100%}
+.podium{list-style:none;padding:0;margin:0;width:min(100%,360px)}.podium li{display:flex;gap:12px;align-items:center;padding:10px 14px;background:#161c24;margin-bottom:4px;border-radius:4px}.podium li.me{outline:1px solid var(--acc)}.podium b{flex:1;min-width:0;white-space:nowrap;text-align:left;overflow:hidden;text-overflow:ellipsis}.podium em{font-style:normal;font-weight:800;color:var(--acc)}
+.stars{font-size:38px;color:#2f3843}.stars .on{color:#ffc53d}.bars{width:min(100%,340px);justify-content:center;display:flex;gap:5px;align-items:flex-end;min-height:96px}.bars div{display:flex;flex-direction:column;align-items:center;font-size:12px;flex:0 1 28px;min-width:0}.bars i{width:100%;background:var(--acc);border-radius:2px 2px 0 0}.bars small{color:var(--mut)}
 .conf{position:absolute;inset:0;pointer-events:none}.conf i{position:absolute;top:-12px;width:8px;height:12px;animation:fall 2.4s ease-in both}
 @keyframes fall{to{transform:translateY(420px) rotate(500deg);opacity:0}}@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.12)}}@keyframes roll{0%{transform:rotate(-200deg) scale(.5)}}@keyframes rise{0%{opacity:0;transform:translateY(8px)}}
 @media(prefers-reduced-motion:no-preference){.fresh .last .stone,.fresh .res{animation:pop .3s}.fresh .die:not(.s){animation:roll .45s ease-out}.fresh .cell.right{animation:pop .35s}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.conf{display:none}}
-@media(max-width:760px){#body{grid-template-columns:minmax(0,1fr);padding:10px}#people{display:grid;grid-template-columns:1fr 1fr}#bar{gap:7px;padding:8px 10px}#stage{padding:14px 10px 20px;min-height:0}#rnd{margin-right:-4px}.pcard{width:40px;height:54px;font-size:18px}#bar b{font-size:14px}#link{display:none}#bar button{padding:8px 7px;font-size:12px}#rnd{font-size:12px;white-space:nowrap}.cards{grid-template-columns:1fr 1fr}.gcard{padding:10px}}
+@media(max-width:760px){#body{grid-template-columns:minmax(0,1fr);padding:10px}#people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#bar{gap:7px;padding:8px 10px}#stage{padding:14px 10px 20px;min-height:0}#rnd{margin-right:-4px}.pcard{width:40px;height:54px;font-size:18px}#bar b{font-size:14px}#link{display:none}#bar button{padding:8px 7px;font-size:12px}#rnd{font-size:12px;white-space:nowrap}.cards{grid-template-columns:1fr 1fr}.gcard{padding:10px}body{position:relative}#ver{position:absolute}}
+/* 좁은 폰: 제목을 윗줄에 따로 두어 잘리지 않게 한다 */
+@media(max-width:400px){#bar{flex-wrap:wrap;row-gap:4px}#bar b{order:-1;flex:0 0 100%;text-align:center}#stage .row>button.big{padding:10px 11px}#stage .row{gap:6px}.codebox{gap:9px;padding:9px 10px}.codebox b{font-size:20px;letter-spacing:2px}}
 </style>
 </head>
 <body>
@@ -98,11 +101,11 @@ dialog{background:#10151b;color:var(--txt);border:1px solid #39434f;border-radiu
 </div>
 <div id="room">
   <div id="bar"><button id="back" aria-label="나가기">←</button><b id="title"></b><span id="rnd" class="mut"></span><span class="grow"></span><span id="clock"></span><button id="help" aria-label="규칙 보기">규칙</button><button id="mute"></button><button id="stop">대기실</button><button id="link">링크</button></div>
-  <div id="tbar"></div><div id="body"><div id="stage"></div><div id="people"></div></div>
+  <div id="tbar"></div><div id="body"><div id="stage" tabindex="-1"></div><div id="people"></div></div>
 </div>
 <dialog id="gdlg" aria-label="규칙 설명"><div id="gbox"></div><button id="gclose" class="acc">닫기</button></dialog>
 <dialog id="pwd" aria-labelledby="pwt" style="width:min(92vw,340px)"><form id="pwf"><p id="pwt" class="big" style="margin:0 0 6px"></p><p class="mut" style="margin:0 0 12px">🔒 관리자 비밀번호를 입력하세요</p><input id="pw" type="password" autocomplete="off" aria-label="관리자 비밀번호" style="width:100%"><p id="pwm" class="bad" role="alert" style="min-height:22px;margin:8px 0"></p><div class="row c"><button type="button" id="pwx">취소</button><button id="pwo" class="acc">방 만들기</button></div></form></dialog>
-<div id="toast" role="alert"></div><div id="ver"></div>
+<div id="net" role="status">연결이 끊겼어요. 다시 연결하는 중…</div><div id="toast" role="alert"></div><div id="ver"></div>
 <script type="module" src="/brain-ui.js"></script>
 </body>
 </html>

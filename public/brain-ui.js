@@ -27,8 +27,10 @@ $("#help").onclick = () => { if (!st) return; drawGuide($("#gbox"), META[st.game
 $("#gclose").onclick = () => $("#gdlg").close();
 $("#gdlg").onclick = (e) => { if (e.target === $("#gdlg")) $("#gdlg").close(); };
 let page = { page: 0 };
-const act = (a) => send({ t: "act", a });
-const send = (o) => { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); else toast("연결이 끊겼어요. 다시 연결하는 중…"); };
+// 서버의 답이 오기 전에는 같은 행동을 다시 보내지 않는다(연속 클릭 방지). 보냈으면 true
+let busy = 0;
+const act = (a) => { if (Date.now() < busy) return false; if (!send({ t: "act", a })) return false; busy = Date.now() + 3000; return true; };
+const send = (o) => { if (ws?.readyState === 1) { ws.send(JSON.stringify(o)); return true; } toast("연결이 끊겼어요. 다시 연결하는 중…"); return false; };
 let tt; function toast(m) { $("#toast").textContent = m; $("#toast").style.display = "block"; clearTimeout(tt); tt = setTimeout(() => ($("#toast").style.display = "none"), 2400); }
 
 $("#list").innerHTML = Object.entries(KINDS).map(([k, t]) => `<h2>${t}</h2><div class="cards">${GAMES.filter((g) => g.kind === k).map((g) => `<button class="gcard" data-g="${g.id}"><b>${g.icon} ${g.name}</b><span>${g.desc}</span><small>${players(g)}</small></button>`).join("")}</div>`).join("");
@@ -60,24 +62,33 @@ function enter(code) {
   $("#home").style.display = "none"; $("#room").style.display = "block"; $("#stage").innerHTML = '<p class="mut">연결 중…</p>';
   connect();
 }
+let heard = 0;                       // 마지막으로 서버 소식을 들은 시각
+const net = (on) => ($("#net").style.display = on ? "block" : "none");
 function connect() {
+  heard = Date.now();
   const mine = room, w = (ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws-brain?room=${mine}`));
   w.onopen = () => w.send(JSON.stringify({ t: "join", id: pid, name: $("#name").value.trim() }));
   w.onmessage = (e) => {
-    const m = JSON.parse(e.data);
+    const m = JSON.parse(e.data); heard = Date.now(); if (m.t !== "pong") busy = 0;
     if (m.t === "err") toast(m.msg);
     else if (m.t === "closed") { room = null; toast("열려 있지 않은 방이에요. 관리자가 방을 만들어야 들어갈 수 있어요."); home(); }
     else if (m.t === "full") { room = null; toast("방이 가득 찼어요"); home(); }
-    else if (m.t === "state") { retry = 0; st = m; offset = m.now - Date.now(); render(); }
+    else if (m.t === "state") { retry = 0; net(false); st = m; offset = m.now - Date.now(); render(); }
   };
   w.onclose = (e) => {
     if (w !== ws || room !== mine) return;
     if (e.reason === "replaced") { room = null; toast("다른 탭에서 이 방에 접속했어요"); home(); return; }
+    net(true); busy = 0;
     setTimeout(() => { if (w === ws && room === mine) connect(); }, Math.min(8000, 600 * 2 ** retry++));
   };
 }
-setInterval(() => { if (ws?.readyState === 1) ws.send('{"t":"ping"}'); }, 25000);
-function home() { $("#gdlg").close(); const w = ws; ws = null; room = null; st = null; drawn = ""; w?.close(); history.replaceState(null, "", "/brain"); $("#room").style.display = "none"; $("#home").style.display = "block"; }
+// 끊겼다는 신호 없이 멈춘 연결(와이파이 전환 등)도 알아채고 다시 붙는다
+const ping = () => { if (ws?.readyState === 1) ws.send('{"t":"ping"}'); };
+function relink() { const w = ws; net(true); busy = 0; connect(); try { w.close(); } catch {} }
+setInterval(() => { if (!room || !ws) return; const q = Date.now() - heard; if (q > 30000 && ws.readyState < 2) relink(); else if (q > 14000) ping(); }, 5000);
+const wake = () => { if (!room || document.hidden || Date.now() - heard < 5000) return; const w = ws, t = heard; ping(); setTimeout(() => { if (room && w === ws && heard === t && w.readyState < 2) relink(); }, 4000); };
+document.addEventListener("visibilitychange", wake); addEventListener("online", wake);
+function home() { $("#gdlg").close(); net(false); busy = 0; delete document.body.dataset.kind; const w = ws; ws = null; room = null; st = null; drawn = ""; w?.close(); history.replaceState(null, "", "/brain"); $("#room").style.display = "none"; $("#home").style.display = "block"; }
 $("#back").onclick = () => { if (!st || st.phase === "lobby" || st.phase === "over" || st.seat < 0 || confirm("게임이 진행 중이에요. 나갈까요?")) home(); };
 $("#stop").onclick = () => { if (st?.phase !== "play" || confirm("게임을 끝내고 대기실로 돌아갈까요?")) send({ t: "stop" }); };
 $("#link").onclick = async () => { const u = location.origin + "/brain?room=" + room; try { await navigator.clipboard.writeText(u); toast("링크를 복사했어요"); } catch { prompt("링크를 복사하세요", u); } };
@@ -89,15 +100,21 @@ function render() {
   $("#people").innerHTML = st.players.map((p, i) => `<div class="p ${p.me ? "me" : ""} ${p.online ? "" : "off"}" ${g.kind === "board" && st.phase !== "lobby" ? `style="border-left-color:var(--s${i})"` : ""}><span class="n">${p.host ? "👑 " : p.bot ? "🤖 " : ""}${esc(p.name)}</span>${st.phase === "play" ? `<i>${p.wait ? "생각 중" : v.phase === "play" && g.kind === "race" ? "완료" : ""}</i>` : ""}${st.phase === "intro" ? `<i>${p.ready ? "✅ 준비" : "읽는 중"}</i>` : ""}${st.v ? `<b>${p.score}</b>` : ""}</div>`).join("") + (st.watchers ? `<div class="mut">관전 ${st.watchers}명</div>` : "");
   document.body.dataset.kind = g.kind; sounds(v);
   const sig = JSON.stringify([st.phase, st.game, st.level, st.phase === "intro" && st.players, st.host, st.seat, v, st.phase === "lobby" && st.players.length, st.phase === "over" && st.players]);
+  const key = [st.game, st.phase, v?.phase, st.tick].join();
+  if (composing && key === Lkey) { later = true; return; }   // 한글 조합 중에는 입력칸을 갈아 끼우지 않는다
   if (sig === drawn) return;                       // 남의 상태만 바뀌면 입력 중인 화면을 건드리지 않는다
   drawn = sig;
-  const key = [st.game, st.phase, v?.phase, st.tick].join(); if (key !== Lkey) { Lkey = key; L = {}; }
+  if (st.phase !== shown) { shown = st.phase; scrollTo(0, 0); } if (st.phase !== "over") best = {};
+  if (key !== Lkey) { Lkey = key; L = {}; }
   const el = $("#stage");
   if (st.phase === "lobby") { page = { page: 0 }; return lobby(el, g); }
   if (st.phase === "intro") return intro(el, g);
   if (st.phase === "count") { el.innerHTML = '<p class="mut">곧 시작합니다</p><p id="cnt" aria-live="assertive"></p>'; return; }
   el.classList.add("fresh"); redraw(); el.offsetWidth; setTimeout(() => el.classList.remove("fresh"), 700);
 }
+let composing = false, later = false, shown = "";
+$("#stage").addEventListener("compositionstart", () => (composing = true));
+$("#stage").addEventListener("compositionend", () => { composing = false; if (later) { later = false; setTimeout(() => st && render()); } });
 function sounds(v) {
   const k = `${st.phase}|${v?.phase}|${st.tick}`, my = v && st.seat >= 0;
   if (prev.k !== undefined && prev.k !== k) {
@@ -116,11 +133,14 @@ function intro(el, g) {
 }
 function redraw() {
   if (!st?.v) return;
-  const el = $("#stage"), focus = document.activeElement?.id, seat = st.seat, v = st.v;
+  const el = $("#stage"), seat = st.seat, v = st.v, act0 = el.contains(document.activeElement) ? document.activeElement : null;
+  const d = act0 && Object.entries(act0.dataset)[0], find = act0 && (act0.id ? "#" + act0.id : d ? `[data-${d[0]}="${CSS.escape(d[1])}"]` : act0.tagName === "svg" ? "svg[tabindex]" : ""), caret = act0?.type === "text" ? [act0.selectionStart, act0.selectionEnd] : null;
   const name = (i) => (i === seat ? "나" : esc(st.players[i].name));
   DRAW[st.game](el, v, { L, act, seat, name, redraw, toast, over: st.phase === "over", n: st.players.length, can: st.phase === "play" && seat >= 0 });
   if (st.phase === "over") over(el); else if (seat < 0) el.insertAdjacentHTML("afterbegin", '<p class="mut">관전 중입니다. 다음 판부터 참여할 수 있어요.</p>');
-  if (focus) document.getElementById(focus)?.focus();
+  if (act0 && !el.contains(document.activeElement)) {      // 다시 그린 뒤에도 키보드 초점과 커서를 제자리에 둔다
+    const to = find && el.querySelector(find); if (to && !to.disabled) { to.focus({ preventScroll: true }); if (caret && to.type === "text") to.setSelectionRange(...caret); } else el.focus({ preventScroll: true });
+  }
 }
 function lobby(el, g) {
   const n = st.players.length, bots = Math.max(0, g.min - n);
