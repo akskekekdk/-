@@ -40,7 +40,11 @@ eq(wiresOk({ n: 2, ends: [[0, 1], [2, 3]] }, [[0, 1], [2, 3]]), true, "wires"); 
 // 방: 방장 권한, 봇 채우기, 다른 사람의 id·패가 새지 않는지
 const ctx = { storage: { get: async () => null, put: async () => {}, setAlarm: async () => {}, deleteAlarm: async () => {} }, blockConcurrencyWhile: (f) => f() };
 const room = new Brain(ctx), mk = () => ({ m: [], send(x) { this.m.push(JSON.parse(x)); }, close() {} }), A = mk(), B = mk();
-room.join(A, { id: "id-a", name: "가", game: "auction" }); room.join(B, { id: "id-b", name: "나" });
+eq(room.join(A, { id: "id-a", name: "가" }), null, "closed room"); eq(A.m.at(-1).t, "closed", "told closed"); eq(room.s.people.length, 0, "nobody inside");
+eq(room.checkPw("0000", "1").status, 403, "wrong pw"); eq(room.checkPw(9537, "1").status, 403, "pw must be text"); eq(room.checkPw("9537", "1").status, 200, "right pw");
+for (let i = 0; i < 3; i++) room.checkPw("1", "1"); eq(room.checkPw("9537", "1").status, 429, "locked after 5"); eq(room.checkPw("9537", "2").status, 200, "others not locked");
+eq(room.open("nope"), false, "unknown game"); eq(room.open("auction"), true, "opened"); eq(room.open("vault"), false, "already open");
+room.join(A, { id: "id-a", name: "가" }); room.join(B, { id: "id-b", name: "나" });
 room.message("id-b", { t: "start" }); eq(room.s.phase, "lobby", "only host starts");
 room.message("id-a", { t: "start" }); eq(room.s.phase, "intro", "rules first");
 room.message("id-a", { t: "ready" }); eq(room.s.phase, "intro", "waits for everyone"); room.message("id-a", { t: "act", a: { x: 1 } });
@@ -51,6 +55,9 @@ room.message("id-b", { t: "act", a: { x: 99 } }); eq(B.m.at(-1).t, "err", "bad m
 room.message("id-b", { t: "act", a: { x: 1 } }); eq(B.m.at(-1).v.win, 0, "winner shown");
 room.message("id-a", { t: "stop" }); room.message("id-a", { t: "pick", game: "vault" }); room.message("id-a", { t: "start" });
 eq(room.s.seats.length, 3, "bot fills seat"); room.message("id-a", { t: "stop" }); room.message("id-a", { t: "level", level: 2 }); room.message("id-a", { t: "start", skip: true }); eq(room.s.phase, "count", "rematch skips rules"); room.begin(); eq(room.s.st.lv, 2, "level used"); clearTimeout(room.botTimer);
+// 모두 나가고 10분이 지나면 방이 닫힌다
+room.ws.clear(); room.s.phase = "lobby"; room.s.emptyAt = Date.now(); await room.alarm(); eq(room.s.open, true, "stays open for a while"); room.s.emptyAt -= 600001; await room.alarm(); eq(room.s.open, false, "closed when empty");
+eq(room.join(A, { id: "id-a", name: "가" }), null, "cannot return to closed room");
 console.log("brain ok");
 
 // 설명서 예시가 실제 규칙과 맞는지

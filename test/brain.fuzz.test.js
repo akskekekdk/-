@@ -48,14 +48,14 @@ globalThis.setTimeout = (f) => { seen.push(f); return seen.length; }; globalThis
 const drain = () => { const f = seen.splice(0).filter(Boolean); f.forEach((x) => x()); };
 for (let t = 0; t < 400; t++) {
   let alarm = 0, saved = null; const ctx = { storage: { get: async () => null, put: async (k, v) => { saved = structuredClone(v); }, setAlarm: async (x) => { alarm = x; }, deleteAlarm: async () => { alarm = 0; } }, blockConcurrencyWhile: () => {} };
-  let room = new Brain(ctx); const g = list[t % list.length], ws = {}; rooms++;
-  const inn = (id) => { ws[id] = { last: null, send(x) { this.last = JSON.parse(x); ok(!/id-\d/.test(x), "id 노출"); }, close() {} }; return room.join(ws[id], { id, name: id.slice(-1), game: g.id }); };
+  let room = new Brain(ctx); const g = list[t % list.length], ws = {}; rooms++; ok(room.open(g.id), "방 열기");
+  const inn = (id) => { ws[id] = { last: null, send(x) { this.last = JSON.parse(x); ok(!/id-\d/.test(x), "id 노출"); }, close() {} }; return room.join(ws[id], { id, name: id.slice(-1)  }); };
   const out = (id) => { if (!room.ws.has(id)) return; room.ws.delete(id); room.left(id); };
   const ids = Array.from({ length: 1 + R(5) }, (_, k) => "id-" + k); ids.forEach(inn);
   ok(room.s.game === g.id, "방 만든 사람의 게임");
   room.message("id-0", { t: "start", skip: R(4) === 0 }); ok(["intro", "count"].includes(room.s.phase), "시작 단계");
   for (let k = 0; k < 700 && room.s.phase !== "over"; k++) {
-    if (!room.ws.size) inn("id-0");
+    if (!room.ws.size) { if (R(2) && alarm) { now = Math.max(now, alarm); await room.alarm(); if (!room.s.open) { ok(inn("id-0") === null, "닫힌 방 입장"); room.open(g.id); } } inn("id-0"); }
     if (room.s.phase === "lobby") { room.message([...room.ws.keys()][0], { t: "start" }); ok(room.s.phase !== "lobby", "다시 시작"); }
     const id = ids[R(ids.length)];
     if (R(25) === 0) out(id); else if (!room.ws.has(id) && R(3) === 0 && room.s.people.length < 12) inn(id);

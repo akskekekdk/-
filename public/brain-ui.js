@@ -7,7 +7,7 @@ const store = { get(k) { try { return localStorage.getItem(k); } catch { return 
 let pid = store.get("brPid"); if (!pid) { pid = crypto.randomUUID(); store.set("brPid", pid); }
 $("#name").value = store.get("slName") || "";
 
-let room = null, ws = null, st = null, offset = 0, retry = 0, wantGame = null, L = {}, Lkey = "", drawn = "";
+let room = null, ws = null, st = null, offset = 0, retry = 0, L = {}, Lkey = "", drawn = "";
 const LEVEL = ["쉬움", "보통", "어려움"];
 // ---- 효과음(파일 없이 합성) ----
 let mute = store.get("brMute") === "1", ac = null, prev = {}, lastTick = 0;
@@ -33,24 +33,40 @@ let tt; function toast(m) { $("#toast").textContent = m; $("#toast").style.displ
 
 $("#list").innerHTML = Object.entries(KINDS).map(([k, t]) => `<h2>${t}</h2><div class="cards">${GAMES.filter((g) => g.kind === k).map((g) => `<button class="gcard" data-g="${g.id}"><b>${g.icon} ${g.name}</b><span>${g.desc}</span><small>${players(g)}</small></button>`).join("")}</div>`).join("");
 function players(g) { return g.min === g.max ? `${g.min}명` : `${g.min}–${g.max}명`; }
-document.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => enter(Array.from(crypto.getRandomValues(new Uint8Array(5)), (x) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join(""), b.dataset.g)));
+// 방 만들기: 관리자 비밀번호를 서버가 확인하고 방 코드를 내준다
+let picked = null;
+document.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => {
+  if (!needName()) return;
+  picked = b.dataset.g; $("#pwt").textContent = META[picked].name + " 방 만들기"; $("#pw").value = ""; $("#pwm").textContent = ""; $("#pwd").showModal(); $("#pw").focus();
+}));
+$("#pwx").onclick = () => $("#pwd").close();
+$("#pwf").onsubmit = async (e) => {
+  e.preventDefault(); if (!$("#pw").value) return; $("#pwo").disabled = true; $("#pwm").textContent = "";
+  try {
+    const r = await fetch("/api/brain-create", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pw: $("#pw").value, game: picked }) }), m = await r.json();
+    if (r.ok) { if ($("#pwd").open) { $("#pwd").close(); enter(m.code); } } else { $("#pwm").textContent = m.msg; $("#pw").select(); }
+  } catch { $("#pwm").textContent = "연결하지 못했어요. 다시 시도해 주세요."; }
+  $("#pwo").disabled = false;
+};
+function needName() { if ($("#name").value.trim()) return true; toast("닉네임을 먼저 입력해 주세요"); $("#name").focus(); return false; }
 $("#join").onclick = () => { const c = $("#code").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (c) enter(c); else toast("방 코드를 입력해 주세요"); };
 $("#code").onkeydown = (e) => { if (e.key === "Enter") $("#join").click(); };
 
-function enter(code, game) {
+function enter(code) {
   const name = $("#name").value.trim();
-  if (!name) { toast("닉네임을 먼저 입력해 주세요"); $("#name").focus(); return; }
-  store.set("slName", name); room = code; wantGame = game || null;
+  if (!needName()) return;
+  store.set("slName", name); room = code;
   history.replaceState(null, "", "/brain?room=" + code);
   $("#home").style.display = "none"; $("#room").style.display = "block"; $("#stage").innerHTML = '<p class="mut">연결 중…</p>';
   connect();
 }
 function connect() {
   const mine = room, w = (ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws-brain?room=${mine}`));
-  w.onopen = () => w.send(JSON.stringify({ t: "join", id: pid, name: $("#name").value.trim(), game: wantGame }));
+  w.onopen = () => w.send(JSON.stringify({ t: "join", id: pid, name: $("#name").value.trim() }));
   w.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.t === "err") toast(m.msg);
+    else if (m.t === "closed") { room = null; toast("열려 있지 않은 방이에요. 관리자가 방을 만들어야 들어갈 수 있어요."); home(); }
     else if (m.t === "full") { room = null; toast("방이 가득 찼어요"); home(); }
     else if (m.t === "state") { retry = 0; st = m; offset = m.now - Date.now(); render(); }
   };
