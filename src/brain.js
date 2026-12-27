@@ -3,8 +3,8 @@ import { RACE } from "./brain/race.js";
 import { TABLE } from "./brain/table.js";
 
 export const ENGINE = { ...RACE, ...TABLE };
-const META = Object.fromEntries(GAMES.map((g) => [g.id, g]));
-const INTRO_MS = 120000, COUNT_MS = 3200, GRACE_MS = 6000, EMPTY_MS = 600000;
+const META = Object.assign(Object.create(null), Object.fromEntries(GAMES.map((g) => [g.id, g])));   // "constructor" 같은 이름이 게임으로 통하지 않게 프로토타입을 뺀다
+const INTRO_MS = 120000, COUNT_MS = 3200, GRACE_MS = 6000, AWAY_MS = 60000, EMPTY_MS = 600000;
 const MAX_ROOM = 12;               // 관전자 포함
 const BOT_NAMES = ["봇 하나", "봇 두리", "봇 세찬", "봇 네모", "봇 다솜", "봇 여울", "봇 일곱"];
 const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n);
@@ -19,7 +19,12 @@ export class Brain {
     this.s = { open: false, emptyAt: 0, game: "blocks", level: 1, phase: "lobby", people: [], seats: [], ready: [], st: null, endsAt: 0, tick: -1 };
     this.ws = new Map();           // 사람 id -> WebSocket (id 는 다른 참가자에게 보내지 않는다)
     this.botTimer = null;
-    ctx.blockConcurrencyWhile(async () => { const s = await ctx.storage.get("state"); if (s) this.s = { level: 1, ready: [], ...s }; });
+    this.offAt = new Map();        // 사람 id -> 끊긴 시각
+    ctx.blockConcurrencyWhile(async () => { const s = await ctx.storage.get("state"); if (!s) return;
+      this.s = { level: 1, ready: [], ...s };
+      // 재시작하면 연결은 모두 끊긴 상태다. 돌아오는 사람만 다시 명단에 들어오고, 아무도 안 오면 방이 닫힌다
+      if (this.idle() && this.s.open) { if (this.s.phase === "lobby") this.s.people = []; this.s.emptyAt ||= Date.now(); this.alarmSet(); }
+    });
   }
 
   persist() { this.ctx.storage.put("state", this.s).catch((e) => log("persist.err", { e: String(e) })); }
@@ -65,10 +70,12 @@ export class Brain {
     if (!s.open) { try { ws.send(JSON.stringify({ t: "closed" })); ws.close(1000, "closed"); } catch {} return null; }   // 관리자가 만든 방만 입장 가능
     let p = s.people.find((x) => x.id === id);
     if (!p) {
+      if (s.people.length >= MAX_ROOM) this.tidy();      // 나간 사람이 차지한 자리부터 비운다
       if (s.people.length >= MAX_ROOM) { try { ws.send(JSON.stringify({ t: "full" })); ws.close(1000, "full"); } catch {} return null; }
       s.people.push(p = { id, name });
     }
-    p.name = name; s.emptyAt = 0;
+    p.name = name; s.emptyAt = 0; this.offAt.delete(id);
+    const seat = s.seats.find((x) => x.id === id); if (seat) seat.name = name;
     const old = this.ws.get(id); this.ws.set(id, ws);
     if (old && old !== ws) { try { old.close(1000, "replaced"); } catch {} }
     this.alarmSet(); this.persist(); this.push(); this.bots();
@@ -78,9 +85,10 @@ export class Brain {
   left(id) {
     const s = this.s;
     if (s.phase === "lobby" || !s.seats.some((x) => x.id === id)) s.people = s.people.filter((p) => p.id !== id);
+    this.offAt.set(id, Date.now());
     if (!this.ws.size) { s.emptyAt = Date.now(); this.alarmSet(); }
     this.persist(); this.push();
-    if (s.phase === "intro") setTimeout(() => this.checkReady(), GRACE_MS);   // 새로고침·순간 끊김이면 돌아올 시간을 준다
+    if (s.phase === "intro") setTimeout(() => this.checkReady(), GRACE_MS + 20);   // 새로고침·순간 끊김이면 돌아올 시간을 준다
   }
 
   host() { return (this.s.people.find((p) => this.ws.has(p.id)) || this.s.people[0])?.id; }
@@ -98,7 +106,7 @@ export class Brain {
       if (i >= 0 && !s.ready.includes(i)) s.ready.push(i);
       this.persist(); this.push(); this.checkReady();
     } else if (!host) return;
-    else if (m.t === "pick" && this.idle() && META[m.game]) { s.game = m.game; s.phase = "lobby"; s.st = null; this.persist(); this.push(); }
+    else if (m.t === "pick" && this.idle() && META[m.game]) { s.game = m.game; s.phase = "lobby"; s.st = null; this.tidy(); this.persist(); this.push(); }
     else if (m.t === "level" && this.idle() && [0, 1, 2].includes(m.level)) { s.level = m.level; this.persist(); this.push(); }
     else if (m.t === "start" && this.idle()) this.start(!!m.skip);
     else if (m.t === "go" && s.phase === "intro") this.count();
@@ -107,7 +115,8 @@ export class Brain {
 
   idle() { return this.s.phase === "lobby" || this.s.phase === "over"; }
 
-  tidy() { this.s.people = this.s.people.filter((p) => this.ws.has(p.id)); }
+  // 접속이 끊긴 사람을 명단에서 뺀다. 진행 중인 게임의 참가자 자리는 돌아올 수 있게 남긴다
+  tidy() { const s = this.s, keep = !this.idle(); s.people = s.people.filter((p) => this.ws.has(p.id) || (keep && s.seats.some((x) => x.id === p.id))); }
 
   // 시작 → 규칙 설명(intro) → 3초 세기(count) → 게임(play). 다시 하기는 설명을 건너뛴다
   start(skip) {
@@ -123,7 +132,7 @@ export class Brain {
 
   checkReady() {   // 접속해 있는 참가자가 모두 준비하면 바로 시작
     const s = this.s; if (s.phase !== "intro") return;
-    const need = s.seats.flatMap((x, i) => (!x.bot && this.ws.has(x.id) ? [i] : []));
+    const need = s.seats.flatMap((x, i) => (!x.bot && (this.ws.has(x.id) || Date.now() - (this.offAt.get(x.id) ?? 0) < GRACE_MS) ? [i] : []));
     if (need.length && need.every((i) => s.ready.includes(i))) this.count();
   }
 
@@ -154,9 +163,10 @@ export class Brain {
 
   async alarm() {
     const s = this.s;
-    if (!this.ws.size) {           // 모두 나간 방: 게임은 정리하고, 10분 동안 아무도 없으면 방을 닫는다
+    if (!this.ws.size) {           // 모두 나간 방: 1분 뒤 게임은 정리하고, 10분 동안 아무도 없으면 방을 닫는다
       s.emptyAt ||= Date.now();
-      if (!this.idle() && Date.now() >= s.endsAt - 50) { s.phase = "lobby"; s.st = null; s.endsAt = 0; s.people = []; }
+      if (!this.idle() && Date.now() < s.emptyAt + AWAY_MS - 50) { this.ctx.storage.setAlarm(s.emptyAt + AWAY_MS).catch(() => {}); this.persist(); return; }   // 새로고침일 수 있으니 잠시 멈춰 둔다
+      if (!this.idle()) { s.phase = "lobby"; s.st = null; s.endsAt = 0; s.people = []; }
       if (this.idle() && Date.now() >= s.emptyAt + EMPTY_MS - 50) { s.open = false; s.phase = "lobby"; s.st = null; s.people = []; log("close"); }
       this.alarmSet(); this.persist(); return;
     }

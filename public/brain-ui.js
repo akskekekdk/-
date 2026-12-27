@@ -77,7 +77,7 @@ function connect() {
   };
 }
 setInterval(() => { if (ws?.readyState === 1) ws.send('{"t":"ping"}'); }, 25000);
-function home() { const w = ws; ws = null; room = null; st = null; drawn = ""; w?.close(); history.replaceState(null, "", "/brain"); $("#room").style.display = "none"; $("#home").style.display = "block"; }
+function home() { $("#gdlg").close(); const w = ws; ws = null; room = null; st = null; drawn = ""; w?.close(); history.replaceState(null, "", "/brain"); $("#room").style.display = "none"; $("#home").style.display = "block"; }
 $("#back").onclick = () => { if (!st || st.phase === "lobby" || st.phase === "over" || st.seat < 0 || confirm("게임이 진행 중이에요. 나갈까요?")) home(); };
 $("#stop").onclick = () => { if (st?.phase !== "play" || confirm("게임을 끝내고 대기실로 돌아갈까요?")) send({ t: "stop" }); };
 $("#link").onclick = async () => { const u = location.origin + "/brain?room=" + room; try { await navigator.clipboard.writeText(u); toast("링크를 복사했어요"); } catch { prompt("링크를 복사하세요", u); } };
