@@ -1,21 +1,13 @@
 import { GAMES } from "../public/brain-meta.js";
 import { RACE } from "./brain/race.js";
 import { TABLE } from "./brain/table.js";
+import { clean, cleanName } from "./text.js";
 
 export const ENGINE = { ...RACE, ...TABLE };
 const META = Object.assign(Object.create(null), Object.fromEntries(GAMES.map((g) => [g.id, g])));   // "constructor" 같은 이름이 게임으로 통하지 않게 프로토타입을 뺀다
 const INTRO_MS = 120000, COUNT_MS = 3200, GRACE_MS = 6000, AWAY_MS = 60000, EMPTY_MS = 600000;
 const MAX_ROOM = 12;               // 관전자 포함
 const BOT_NAMES = ["봇 하나", "봇 두리", "봇 세찬", "봇 네모", "봇 다솜", "봇 여울", "봇 일곱"];
-const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n);
-// 이름: 글자 방향을 뒤집거나 보이지 않는 문자를 빼고, 이모지가 반으로 잘리지 않게 눈에 보이는 글자 단위로 12자까지
-const seg = new Intl.Segmenter("ko", { granularity: "grapheme" });
-const cleanName = (s) => {
-  const t = clean(s, 200).replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\u115f\u1160\u3164]/g, "").trim(); let out = "";
-  if (!/[\p{L}\p{N}\p{P}\p{S}]/u.test(t)) return "익명";
-  for (const { segment } of [...seg.segment(t)].slice(0, 12)) if (out.length + segment.length <= 60) out += segment;
-  return (out.isWellFormed ? out.toWellFormed() : out) || "익명";
-};
 const log = (ev, o = {}) => console.log(JSON.stringify({ ev: "brain." + ev, ...o }));
 
 // 두뇌게임 방 하나. 규칙 판정과 숨은 정보는 모두 여기(서버)에만 있다.

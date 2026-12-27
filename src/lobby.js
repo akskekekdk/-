@@ -9,7 +9,7 @@ export class Lobby extends DurableObject {
       if (!r || typeof r.code !== "string" || !r.code) return new Response("bad", { status: 400 });
       if (r.count > 0) {
         await this.ctx.storage.put("room:" + r.code, {
-          code: r.code, host: String(r.host || "").slice(0, 12), count: r.count | 0,
+          code: r.code, host: String(r.host || "").slice(0, 60), count: r.count | 0,
           max: r.max | 0, phase: r.phase, size: r.size || null, hint: !!r.hint, updated: Date.now(),
         });
       } else {

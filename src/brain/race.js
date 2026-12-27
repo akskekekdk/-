@@ -1,4 +1,5 @@
 // 퍼즐 레이스: 같은 문제를 동시에 푼다. 정답(key)은 서버에만 두고 공개 단계에서만 내려보낸다.
+import { str } from "../text.js";
 const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const pick = (a) => a[ri(0, a.length - 1)];
 export const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = ri(0, i); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -153,7 +154,7 @@ const targetSubmit = (st, me, a, sp) => {
 };
 // 7. 네 자리 자물쇠
 const lockSubmit = (st, me, a, sp) => {
-  const g = String(a.g ?? "");
+  const g = str(a.g);
   if (!/^\d{4}$/.test(g) || new Set(g).size < 4) return "서로 다른 숫자 4개를 입력해 주세요";
   const code = st.key.code, s = [...g].filter((x, i) => x === code[i]).length, b = [...g].filter((x) => code.includes(x)).length - s;
   const k = me.fb.length + 1, ok = s === 4;
@@ -187,7 +188,7 @@ export const chosung = (w) => [...w].map((x) => CHO[Math.floor((x.charCodeAt(0) 
 const ALLW = Object.entries(WORDS).flatMap(([cat, s]) => s.split(" ").map((w) => ({ cat, w })));
 const genCho = (round, lv, used) => { const x = pick(ALLW.filter((w) => !used.includes(w.w))); used.push(x.w); return { q: { cat: x.cat, cho: chosung(x.w) }, key: { w: x.w } }; };
 const choSubmit = (st, me, a, sp) => {
-  const w = String(a.w ?? "").replace(/\s/g, "").slice(0, 12); if (!w) return "단어를 입력해 주세요";
+  const w = str(a.w).replace(/\s/g, "").slice(0, 12); if (!w) return "단어를 입력해 주세요";
   const same = ALLW.some((x) => x.w === w && x.cat === st.q.cat && chosung(w) === st.q.cho);   // 같은 분류에 초성이 같은 단어도 인정
   const ok = w === st.key.w || same;
   if (me.fb.length > 40) return "너무 많이 냈어요";

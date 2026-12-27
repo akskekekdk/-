@@ -1,4 +1,5 @@
 import { generateRound, NDIFF } from "./spotgen.js";
+import { str, cleanName, cleanId, newPub, forMe } from "./text.js";
 
 const MAX_PLAYERS = 40;
 const MEM_MS = 180000;   // 그림 보여주는 시간 3분
@@ -6,7 +7,6 @@ const FIND_MS = 60000;   // 찾는 시간 1분
 const HIT_TOL = 12;
 
 const log = (ev, o = {}) => console.log(JSON.stringify({ ev: "jan." + ev, ...o }));
-const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n);
 
 // 1월 방: 관리자가 비밀번호로 열면 입장 가능. 틀린그림찾기 라운드를 진행하고 점수를 누적한다.
 export class Jan {
@@ -26,7 +26,7 @@ export class Jan {
       const d = await ctx.storage.get("state");
       if (!d) return;
       Object.assign(this.s, d.s);
-      for (const p of d.players) this.players.set(p.id, { ...p, ws: null });
+      for (const p of d.players) this.players.set(p.id, { ...p, pub: p.pub || newPub(), ws: null });
       log("restore", { phase: this.s.phase, round: this.s.round, players: this.players.size });
     });
   }
@@ -50,12 +50,13 @@ export class Jan {
     server.addEventListener("message", (ev) => {
       let m;
       try { m = JSON.parse(ev.data); } catch { return; }
+      if (!m || typeof m !== "object") return;
       if (m.t === "admin") { this.tryAdmin(server, m.pw); return; }
       if (this.admins.has(server)) { this.adminMsg(server, m); return; }
       if (!me) {
         if (m.t !== "join") return;
-        const id = clean(m.id, 40) || crypto.randomUUID();
-        const name = clean(m.name, 12) || "익명";
+        const id = cleanId(m.id);
+        const name = cleanName(m.name);
         if (!this.s.open) {                       // 관리자가 열기 전에는 입장 불가
           send({ t: "closed" });
           try { server.close(1000, "closed"); } catch {}
@@ -88,7 +89,7 @@ export class Jan {
       return null;
     }
     if (existing?.ws && existing.ws !== ws) { try { existing.ws.close(1000, "replaced"); } catch {} }
-    const p = existing || { id, total: 0, timeSum: 0, cur: { found: [], wrong: 0, lastHit: 0 }, last: null, cap: 0, blur: 0, joinedAt: Date.now() };
+    const p = existing || { id, pub: newPub(), total: 0, timeSum: 0, cur: { found: [], wrong: 0, lastHit: 0 }, last: null, cap: 0, blur: 0, joinedAt: Date.now() };
     p.name = name; p.ws = ws; p.offlineAt = 0;
     this.players.set(id, p);
     log("join", { id: id.slice(0, 6), name, again: !!existing, phase: this.s.phase, online: this.online() });
@@ -104,7 +105,7 @@ export class Jan {
     this.badAt = this.badAt.filter((t) => now - t < 60000);
     const send = (o) => { try { ws.send(JSON.stringify(o)); } catch {} };
     if (this.badAt.length >= 5) { send({ t: "admin", ok: false, msg: "시도가 너무 많아요. 잠시 후 다시 해 주세요." }); return; }
-    if (String(pw) !== this.pw) { this.badAt.push(now); log("admin.bad"); send({ t: "admin", ok: false, msg: "비밀번호가 틀렸어요" }); return; }
+    if (str(pw) !== this.pw) { this.badAt.push(now); log("admin.bad"); send({ t: "admin", ok: false, msg: "비밀번호가 틀렸어요" }); return; }
     this.admins.add(ws);
     log("admin.ok");
     send({ t: "admin", ok: true });
@@ -143,7 +144,7 @@ export class Jan {
         }
         break;
       case "config":
-        s.total = Math.max(Math.max(1, s.round), Math.min(30, Number(m.total) | 0 || s.total));
+        s.total = Math.max(Math.max(1, s.round), Math.min(30, Number(str(m.total)) | 0 || s.total));
         this.persist(); this.broadcast();
         break;
       case "start":
@@ -240,7 +241,7 @@ export class Jan {
     const s = this.s;
     const send = (o) => { try { ws.send(JSON.stringify(o)); } catch {} };
     if (s.phase !== "find" || !s.diffs) return;
-    const x = Number(m.x), y = Number(m.y);
+    const x = m.x, y = m.y;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     for (let i = 0; i < s.diffs.length; i++) {
       for (const g of s.diffs[i].regions) {
@@ -275,7 +276,7 @@ export class Jan {
     const now = Date.now();
     if (now - (p.lastClick || 0) < 120) return;
     p.lastClick = now;
-    const x = Number(m.x), y = Number(m.y);
+    const x = m.x, y = m.y;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     for (let i = 0; i < s.diffs.length; i++) {
       for (const g of s.diffs[i].regions) {
@@ -316,14 +317,14 @@ export class Jan {
     const showFound = s.phase === "find" || s.phase === "result" || s.phase === "final";
     return {
       t: "state", open: s.open, total: s.total, round: s.round, phase: s.phase, endsAt: s.endsAt, paused: s.paused, remain: s.remain, scoreOn: s.scoreOn, scored: s.scored, now: Date.now(), max: MAX_PLAYERS, ndiff: NDIFF,
-      players: this.ranked().map((p) => ({ id: p.id, name: p.name, total: p.total, online: !!p.ws,
+      players: this.ranked().map((p) => ({ id: p.pub, name: p.name, total: p.total, online: !!p.ws,
         found: showFound ? p.cur.found.length : 0, last: s.phase === "result" || s.phase === "final" ? p.last : null })),
     };
   }
 
   admMsg() {
     const o = {};
-    for (const p of this.players.values()) o[p.id] = { cap: p.cap, blur: p.blur, wrong: p.cur.wrong };
+    for (const p of this.players.values()) o[p.pub] = { cap: p.cap, blur: p.blur, wrong: p.cur.wrong };
     return { t: "adm", players: o, waiting: this.waiting.size };
   }
 
@@ -355,7 +356,7 @@ export class Jan {
 
   broadcast() {
     const msg = JSON.stringify(this.stateMsg());
-    for (const p of this.players.values()) { try { p.ws?.send(msg); } catch {} }
+    for (const p of this.players.values()) { try { p.ws?.send(forMe(p, msg)); } catch {} }
     for (const w of this.waiting.keys()) { try { w.send(msg); } catch {} }
     for (const w of this.admins) { try { w.send(msg); } catch {} }
     this.sendAdm();
