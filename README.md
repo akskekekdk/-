@@ -11,3 +11,8 @@ Cloudflare Workers + Durable Objects(WebSocket) 기반 실시간 슬리더링크
 
 ## 자동 배포
 Cloudflare 대시보드(Workers & Pages → 프로젝트 → Settings → Builds)에서 이 저장소를 연결하면 브랜치에 푸시할 때마다 자동으로 배포됩니다.
+
+## 두뇌게임 (`/brain`)
+자체 제작 게임 20종. 방 코드로 함께 하거나 컴퓨터 상대로 혼자 할 수 있습니다.
+- `public/brain-meta.js` 게임 목록·규칙 설명, `public/brain-draw.js` 게임별 화면, `public/brain-ui.js` 접속·대기실
+- `src/brain.js` 방(Durable Object), `src/brain/race.js` 퍼즐 레이스, `src/brain/table.js` 심리전·보드 게임과 봇

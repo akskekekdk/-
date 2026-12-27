@@ -12,12 +12,14 @@
     "bindings": [
       { "name": "ROOM", "class_name": "Room" },
       { "name": "LOBBY", "class_name": "Lobby" },
-      { "name": "JAN", "class_name": "Jan" }
+      { "name": "JAN", "class_name": "Jan" },
+      { "name": "BRAIN", "class_name": "Brain" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Room"] },
     { "tag": "v2", "new_sqlite_classes": ["Lobby"] },
-    { "tag": "v3", "new_sqlite_classes": ["Jan"] }
+    { "tag": "v3", "new_sqlite_classes": ["Jan"] },
+    { "tag": "v4", "new_sqlite_classes": ["Brain"] }
   ]
 }

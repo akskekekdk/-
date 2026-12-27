@@ -1,0 +1,250 @@
+// 심리전과 보드 게임. bot(st, i) 은 컴퓨터 상대이자, 시간이 다 된 사람의 자동 행동으로도 쓰인다.
+import { shuffle } from "./race.js";
+const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const int = (x) => (Number.isInteger(x) ? x : null);
+const next = (st, phase, clock) => { st.phase = phase; st.clock = clock; st.tick++; };
+const base = (n) => ({ tick: 0, round: 1, over: false, scores: Array(n).fill(0) });
+
+// ---- 모두 동시에 고르는 게임 ----
+function simul({ ms, revealMs = 5000, init, eligible = () => true, valid, resolve, advance, view, bot }) {
+  const g = {
+    create(n) { const st = base(n); st.ch = Array(n).fill(null); init(st, n); next(st, "play", ms); return st; },
+    pending: (st) => (st.phase === "play" ? st.ch.flatMap((c, i) => (c == null && eligible(st, i) ? [i] : [])) : []),
+    act(st, i, a) {
+      if (st.phase !== "play" || st.ch[i] != null || !eligible(st, i)) return "지금은 고를 수 없어요";
+      const x = int(a.x); if (x == null || !valid(st, i, x)) return "고를 수 없는 선택이에요";
+      st.ch[i] = x;
+      if (!g.pending(st).length) { resolve(st); next(st, "reveal", revealMs); }
+      return null;
+    },
+    timeout(st) {
+      if (st.phase === "play") { for (const i of g.pending(st)) g.act(st, i, g.bot(st, i)); return; }
+      if (advance(st)) { st.over = true; return; }
+      st.ch.fill(null); next(st, "play", ms);
+    },
+    view: (st, i) => ({ phase: st.phase, round: st.round, my: st.ch[i] ?? null, ch: st.phase === "reveal" ? st.ch : null, ...view(st, i) }),
+    bot: (st, i) => ({ x: bot(st, i) }),
+  };
+  return g;
+}
+const auction = simul({
+  ms: 40000,
+  init(st, n) { st.prizes = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]); st.hands = Array.from({ length: n }, () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]); st.win = null; },
+  valid: (st, i, x) => st.hands[i].includes(x),
+  resolve(st) {
+    st.win = null;
+    for (const x of [...st.ch].sort((a, b) => b - a)) if (st.ch.filter((y) => y === x).length === 1) { st.win = st.ch.indexOf(x); break; }
+    if (st.win != null) st.scores[st.win] += st.prizes[st.round - 1];
+    st.ch.forEach((x, i) => { st.hands[i] = st.hands[i].filter((y) => y !== x); });
+  },
+  advance: (st) => ++st.round > 13,
+  view: (st, i) => ({ rounds: 13, prize: st.prizes[Math.min(12, st.round - 1)], hand: st.hands[i] || [], win: st.phase === "reveal" ? st.win : null }),
+  bot(st, i) { const p = st.prizes[st.round - 1] + ri(-2, 2); return [...st.hands[i]].sort((a, b) => Math.abs(a - p) - Math.abs(b - p))[0]; },
+});
+const nerve = simul({
+  ms: 20000, revealMs: 3500,
+  init(st, n) { st.pot = 0; st.inn = Array(n).fill(true); st.dice = null; st.bust = false; st.got = Array(n).fill(0); },
+  eligible: (st, i) => st.inn[i],
+  valid: (st, i, x) => x === 0 || x === 1,   // 1 계속, 0 멈춤
+  resolve(st) {
+    const out = st.ch.flatMap((x, i) => (x === 0 && st.inn[i] ? [i] : []));
+    for (const i of out) { st.got[i] = st.pot + (out.length === 1 ? 5 : 0); st.scores[i] += st.got[i]; st.inn[i] = false; }
+    st.dice = null; st.bust = false;
+    if (st.inn.some(Boolean)) {
+      st.dice = [ri(1, 6), ri(1, 6)];
+      if (st.dice.includes(1)) { st.bust = true; st.inn.fill(false); } else st.pot += st.dice[0] + st.dice[1];
+    }
+  },
+  advance(st) {
+    if (!st.inn.some(Boolean)) { if (st.round >= 5) return true; st.round++; st.pot = 0; st.inn.fill(true); st.got.fill(0); st.dice = null; st.bust = false; }
+    return false;
+  },
+  view: (st) => ({ rounds: 5, pot: st.pot, inn: st.inn, dice: st.dice, bust: st.bust, got: st.got }),
+  bot: (st) => (st.pot === 0 || Math.random() > (st.pot - 6) / 28 ? 1 : 0),
+});
+const vault = simul({
+  ms: 30000,
+  init(st) { st.last = null; },
+  valid: (st, i, x) => x >= 0 && x <= 5,
+  resolve(st) {
+    const n = st.ch.length, sum = st.ch.reduce((a, b) => a + b, 0), broke = sum < n * 2, each = broke ? 0 : Math.floor((sum * 1.6) / n);
+    st.last = { sum, broke, each }; st.ch.forEach((x, i) => { st.scores[i] += 5 - x + each; });
+  },
+  advance: (st) => ++st.round > 8,
+  view: (st) => ({ rounds: 8, n: st.ch.length, last: st.last }),
+  bot: () => [0, 1, 2, 3, 3, 4, 4, 5][ri(0, 7)],
+});
+const alone = simul({
+  ms: 25000,
+  init(st) { st.gain = null; },
+  valid: (st, i, x) => x >= 1 && x <= 8,
+  resolve(st) { st.gain = st.ch.map((x) => (st.ch.filter((y) => y === x).length === 1 ? x * (st.round === 8 ? 2 : 1) : 0)); st.gain.forEach((g, i) => { st.scores[i] += g; }); },
+  advance: (st) => ++st.round > 8,
+  view: (st) => ({ rounds: 8, gain: st.phase === "reveal" ? st.gain : null }),
+  bot: () => [1, 2, 3, 4, 5, 5, 6, 6, 7, 7, 8, 8][ri(0, 11)],
+});
+
+// ---- 차례대로 두는 게임 ----
+function turns(g, ms) {
+  g.pending = (st) => (st.phase === "play" && !st.over ? [st.turn] : []);
+  const act = g.act;
+  g.act = (st, i, a) => (st.phase !== "play" || st.turn !== i ? "내 차례가 아니에요" : act(st, i, a));
+  g.timeout = g.timeout || ((st) => { g.act(st, st.turn, g.bot(st, st.turn)); });
+  g.ms = ms;
+  return g;
+}
+const bluff = turns({
+  create(n) { const st = base(n); st.cnt = Array(n).fill(4); st.turn = ri(0, n - 1); st.out = 0; roll(st); return st; },
+  act(st, i, a) {
+    if (a.call) {
+      if (!st.bid) return "아직 선언이 없어요";
+      const total = st.dice.flat().filter((d) => d === st.bid.f || d === 1).length, liar = total < st.bid.q, loser = liar ? st.bid.by : i;
+      st.res = { total, liar, loser, caller: i }; st.cnt[loser]--;
+      if (!st.cnt[loser]) st.scores[loser] = st.out++;                 // 먼저 탈락할수록 낮은 점수
+      next(st, "reveal", 7000); return null;
+    }
+    const q = int(a.q), f = int(a.f), all = st.dice.flat().length;
+    if (q == null || f == null || f < 2 || f > 6 || q < 1 || q > all) return "선언할 수 없는 값이에요";
+    if (st.bid && !(q > st.bid.q || (q === st.bid.q && f > st.bid.f))) return "앞 선언보다 높아야 해요";
+    st.bid = { q, f, by: i }; st.turn = alive(st, i + 1); next(st, "play", 45000); return null;
+  },
+  timeout(st) {
+    if (st.phase === "play") { this.act(st, st.turn, this.bot(st, st.turn)); return; }
+    const left = st.cnt.filter(Boolean).length;
+    if (left <= 1) { st.scores[st.cnt.findIndex(Boolean)] = st.out; st.over = true; return; }
+    st.turn = alive(st, st.res.loser); st.round++; roll(st);
+  },
+  view: (st, i) => ({ phase: st.phase, round: st.round, turn: st.turn, bid: st.bid, cnt: st.cnt, all: st.phase === "reveal" ? st.dice : null, dice: st.dice[i] || [], res: st.phase === "reveal" ? st.res : null }),
+  bot(st, i) {
+    const mine = st.dice[i], rest = st.dice.flat().length - mine.length, est = (f) => mine.filter((d) => d === f || d === 1).length + rest / 3;
+    if (st.bid && (st.bid.q > est(st.bid.f) + 0.7 || st.bid.q >= st.dice.flat().length)) return { call: true };
+    const f = [2, 3, 4, 5, 6].sort((a, b) => est(b) - est(a))[0];
+    if (!st.bid) return { q: Math.max(1, Math.floor(est(f)) - ri(0, 1)), f };
+    return f > st.bid.f ? { q: st.bid.q, f } : { q: st.bid.q + 1, f };
+  },
+});
+const alive = (st, i) => { const n = st.cnt.length; i %= n; while (!st.cnt[i]) i = (i + 1) % n; return i; };
+function roll(st) { st.dice = st.cnt.map((c) => Array.from({ length: c }, () => ri(1, 6)).sort()); st.bid = null; st.res = null; next(st, "play", 45000); }
+
+// 얼음 깨기 (7×7)
+const N = 7;
+const around = (p) => { const r = Math.floor(p / N), c = p % N, o = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if ((a || b) && r + a >= 0 && r + a < N && c + b >= 0 && c + b < N) o.push((r + a) * N + c + b); return o; };
+const free = (st, x) => !st.broken.includes(x) && !st.pos.includes(x);
+const iceMoves = (st, i) => around(st.pos[i]).filter((x) => free(st, x));
+function iceTurn(st, from) {      // 다음 차례를 찾는다. 움직일 곳이 없는 사람은 탈락
+  const n = st.pos.length; let i = from % n;
+  while (st.pos.filter((p) => p >= 0).length > 1) {
+    if (st.pos[i] >= 0) { if (iceMoves(st, i).length) { st.turn = i; next(st, "play", 40000); return; } st.broken.push(st.pos[i]); st.pos[i] = -1; st.scores[i] = st.out++; }
+    i = (i + 1) % n;
+  }
+  st.scores[st.pos.findIndex((p) => p >= 0)] = st.out; st.over = true; st.tick++;
+}
+const ice = turns({
+  create(n) { const st = base(n); st.pos = (n === 2 ? [3, 45] : [3, 45, 21, 27].slice(0, n)); st.broken = []; st.out = 0; st.phase = "play"; iceTurn(st, ri(0, n - 1)); return st; },
+  act(st, i, a) {
+    if (!iceMoves(st, i).includes(a.to)) return "갈 수 없는 칸이에요";
+    const b = int(a.brk), old = st.pos[i]; st.pos[i] = a.to;
+    if (b == null || b < 0 || b >= N * N || !free(st, b)) { st.pos[i] = old; return "깰 수 없는 칸이에요"; }
+    st.broken.push(b); st.lastBrk = b; iceTurn(st, i + 1); return null;
+  },
+  view: (st) => ({ phase: "play", turn: st.turn, pos: st.pos, broken: st.broken, last: st.lastBrk ?? null }),
+  bot(st, i) {
+    let best = null, bs = -1e9; const foes = st.pos.flatMap((p, k) => (p >= 0 && k !== i ? [k] : []));
+    for (const to of iceMoves(st, i)) {
+      const s2 = { ...st, pos: st.pos.map((p, k) => (k === i ? to : p)) };
+      const cand = new Set(foes.flatMap((k) => iceMoves(s2, k))); if (!cand.size) cand.add(st.pos[i]);
+      for (const brk of cand) {
+        const s3 = { ...s2, broken: [...st.broken, brk] };
+        const v = iceMoves(s3, i).length - 1.3 * Math.min(...foes.map((k) => iceMoves(s3, k).length)) + Math.random() * 0.5;
+        if (v > bs) { bs = v; best = { to, brk }; }
+      }
+    }
+    return best;
+  },
+});
+
+// 줄 농사 (9×9)
+const M = 9, DIR = [[0, 1], [1, 0], [1, 1], [1, -1]];
+export function lineScore(b, w) {
+  let s = 0; const at = (r, c) => r >= 0 && r < M && c >= 0 && c < M && b[r * M + c] === w;
+  for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) if (at(r, c)) for (const [a, d] of DIR) {
+    if (at(r - a, c - d)) continue;
+    let l = 1; while (at(r + a * l, c + d * l)) l++;
+    if (l > 2) s += (l - 2) ** 2;
+  }
+  return s;
+}
+const gain = (st, x, w) => { const b = [...st.b]; const o = lineScore(b, w); b[x] = w; return (lineScore(b, w) - o) * (st.bonus.includes(x) ? 2 : 1); };
+const rows = turns({
+  create() { const st = base(2); st.b = Array(M * M).fill(-1); st.bonus = shuffle(st.b.map((_, i) => i)).slice(0, 6); st.left = [20, 20]; st.turn = ri(0, 1); st.last = null; next(st, "play", 40000); return st; },
+  act(st, i, a) {
+    const x = int(a.x); if (x == null || st.b[x] !== -1) return "놓을 수 없는 칸이에요";
+    const g = gain(st, x, i); st.b[x] = i; st.scores[i] += g; st.last = x; st.lastGain = g; st.left[i]--; st.turn = 1 - i;
+    if (!st.left[0] && !st.left[1]) st.over = true;
+    next(st, "play", 40000); return null;
+  },
+  view: (st) => ({ phase: "play", turn: st.turn, b: st.b, bonus: st.bonus, left: st.left, last: st.last, lastGain: st.lastGain ?? 0 }),
+  bot(st, i) {
+    let best = 0, bs = -1;
+    st.b.forEach((c, x) => {
+      if (c !== -1) return;
+      const r = Math.floor(x / M), k = x % M; let near = 0;
+      for (const [a, d] of DIR) for (const s of [1, -1]) { const y = r + a * s, z = k + d * s; if (y >= 0 && y < M && z >= 0 && z < M && st.b[y * M + z] === i) near += 0.3; }
+      const v = gain(st, x, i) + 0.9 * gain(st, x, 1 - i) + near + Math.random() * 0.2 - 0.03 * (Math.abs(r - 4) + Math.abs(k - 4)) + 1;
+      if (v > bs) { bs = v; best = x; }
+    });
+    return { x: best };
+  },
+});
+
+// 숫자 행군 (가로 5 × 세로 6). 말: [주인, 종류] 종류 0 = 왕
+const W = 5, H = 6;
+export function marchMoves(b, x) {
+  const [o, k] = b[x], r = Math.floor(x / W), c = x % W, out = [];
+  for (let a = -1; a < 2; a++) for (let d = -1; d < 2; d++) {
+    if (!a && !d) continue;
+    const dia = a && d; if (dia && k > 1) continue;
+    for (let s = 1; s <= Math.max(1, k); s++) {
+      const y = r + a * s, z = c + d * s; if (y < 0 || y >= H || z < 0 || z >= W) break;
+      const t = b[y * W + z]; if (t && t[0] === o) break;
+      out.push(y * W + z); if (t) break;
+    }
+  }
+  return out;
+}
+const goal = (w) => (w === 0 ? 0 : H - 1);   // 0번은 아래에서 위로
+function winner(b) {
+  for (const w of [0, 1]) { const k = b.findIndex((p) => p && p[0] === w && p[1] === 0); if (k < 0) return 1 - w; if (Math.floor(k / W) === goal(w)) return w; }
+  return -1;
+}
+const step = (b, f, t) => { const n = [...b]; n[t] = n[f]; n[f] = null; return n; };
+const all = (b, w) => b.flatMap((p, f) => (p && p[0] === w ? marchMoves(b, f).map((t) => [f, t]) : []));
+const worth = (b, w) => { const z = winner(b); if (z >= 0) return z === w ? 1000 : -1000; let v = 0; b.forEach((p, x) => { if (p) { const adv = p[1] === 0 ? Math.abs(Math.floor(x / W) - (H - 1 - goal(p[0]))) * 0.4 : 0; v += (p[0] === w ? 1 : -1) * (p[1] * 2 + 1 + adv); } }); return v; };
+const deep = (b, w, d, al, be) => {   // 알파베타 탐색
+  if (!d || winner(b) >= 0) return worth(b, w) * (1 + d / 10);
+  for (const [f, t] of all(b, w)) { al = Math.max(al, -deep(step(b, f, t), 1 - w, d - 1, -be, -al)); if (al >= be) break; }
+  return al;
+};
+const march = turns({
+  create() {
+    const st = base(2), line = [3, 1, 0, 1, 2]; st.b = Array(W * H).fill(null);
+    line.forEach((k, c) => { st.b[(H - 1) * W + c] = [0, k]; st.b[W - 1 - c] = [1, k]; });
+    st.turn = ri(0, 1); st.ply = 0; st.last = null; next(st, "play", 60000); return st;
+  },
+  act(st, i, a) {
+    const f = int(a.f), p = f == null ? null : st.b[f];
+    if (!p || p[0] !== i || !marchMoves(st.b, f).includes(a.t)) return "그렇게 움직일 수 없어요";
+    st.b = step(st.b, f, a.t); st.last = [f, a.t]; st.ply++; st.turn = 1 - i;
+    const w = winner(st.b), cnt = (z) => st.b.filter((q) => q && q[0] === z).length;
+    if (w >= 0) { st.scores[w] = 1; st.over = true; }
+    else if (st.ply >= 80 || !all(st.b, st.turn).length) { st.scores = [cnt(0), cnt(1)]; st.over = true; }
+    next(st, "play", 60000); return null;
+  },
+  view: (st, i) => ({ phase: "play", turn: st.turn, b: st.b, last: st.last, ply: st.ply, moves: st.turn === i && !st.over ? Object.fromEntries(st.b.flatMap((p, x) => (p && p[0] === i ? [[x, marchMoves(st.b, x)]] : []))) : {} }),
+  bot(st, i) {
+    let best = null, bs = -Infinity;
+    for (const [f, t] of all(st.b, i)) { const v = -deep(step(st.b, f, t), 1 - i, 2, -1e9, 1e9) + Math.random() * 0.4; if (v > bs) { bs = v; best = { f, t }; } }
+    return best;
+  },
+});
+export const TABLE = { auction, nerve, vault, alone, bluff, ice, rows, march };

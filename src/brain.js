@@ -1,0 +1,143 @@
+import { GAMES } from "../public/brain-meta.js";
+import { RACE } from "./brain/race.js";
+import { TABLE } from "./brain/table.js";
+
+export const ENGINE = { ...RACE, ...TABLE };
+const META = Object.fromEntries(GAMES.map((g) => [g.id, g]));
+const MAX_ROOM = 12;               // 관전자 포함
+const BOT_NAMES = ["봇 하나", "봇 두리", "봇 세찬", "봇 네모", "봇 다솜", "봇 여울", "봇 일곱"];
+const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n);
+const log = (ev, o = {}) => console.log(JSON.stringify({ ev: "brain." + ev, ...o }));
+
+// 두뇌게임 방 하나. 규칙 판정과 숨은 정보는 모두 여기(서버)에만 있다.
+export class Brain {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.s = { game: "blocks", phase: "lobby", people: [], seats: [], st: null, endsAt: 0, tick: -1 };
+    this.ws = new Map();           // 사람 id -> WebSocket (id 는 다른 참가자에게 보내지 않는다)
+    this.botTimer = null;
+    ctx.blockConcurrencyWhile(async () => { const s = await ctx.storage.get("state"); if (s) this.s = s; });
+  }
+
+  persist() { this.ctx.storage.put("state", this.s).catch((e) => log("persist.err", { e: String(e) })); }
+
+  async fetch() {
+    const [client, server] = Object.values(new WebSocketPair());
+    server.accept();
+    let id = null;
+    server.addEventListener("message", (ev) => {
+      if (typeof ev.data !== "string" || ev.data.length > 4000) return;
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (!m || typeof m !== "object") return;
+      if (m.t === "ping") { try { server.send('{"t":"pong"}'); } catch {} return; }
+      if (!id) { if (m.t === "join") id = this.join(server, m); return; }
+      if (this.ws.get(id) === server) this.message(id, m);
+    });
+    const leave = () => { if (id && this.ws.get(id) === server) { this.ws.delete(id); this.left(id); } };
+    server.addEventListener("close", leave); server.addEventListener("error", leave);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  join(ws, m) {
+    const s = this.s, id = clean(m.id, 40), name = clean(m.name, 12) || "익명";
+    if (!id) return null;
+    let p = s.people.find((x) => x.id === id);
+    if (!p) {
+      if (s.people.length >= MAX_ROOM) { try { ws.send(JSON.stringify({ t: "full" })); ws.close(1000, "full"); } catch {} return null; }
+      if (!s.people.length && META[m.game]) s.game = m.game;      // 방을 만든 사람이 고른 게임
+      s.people.push(p = { id, name });
+    }
+    p.name = name;
+    const old = this.ws.get(id); this.ws.set(id, ws);
+    if (old && old !== ws) { try { old.close(1000, "replaced"); } catch {} }
+    this.persist(); this.push(); this.bots();
+    return id;
+  }
+
+  left(id) {
+    const s = this.s;
+    if (s.phase === "lobby" || !s.seats.some((x) => x.id === id)) s.people = s.people.filter((p) => p.id !== id);
+    this.persist(); this.push();
+  }
+
+  host() { return (this.s.people.find((p) => this.ws.has(p.id)) || this.s.people[0])?.id; }
+
+  message(id, m) {
+    const s = this.s, host = this.host() === id;
+    if (m.t === "act") {
+      const i = s.phase === "play" ? s.seats.findIndex((x) => x.id === id) : -1;
+      if (i < 0) return;
+      const err = ENGINE[s.game].act(s.st, i, m.a && typeof m.a === "object" ? m.a : {});
+      if (err) { this.send(id, { t: "err", msg: err }); return; }
+      this.after();
+    } else if (!host) return;
+    else if (m.t === "pick" && s.phase !== "play" && META[m.game]) { s.game = m.game; s.phase = "lobby"; s.st = null; this.persist(); this.push(); }
+    else if (m.t === "start" && s.phase !== "play") this.start();
+    else if (m.t === "stop" && s.phase !== "lobby") { s.phase = "lobby"; s.st = null; s.endsAt = 0; this.tidy(); this.after(); }
+  }
+
+  tidy() { this.s.people = this.s.people.filter((p) => this.ws.has(p.id)); }
+
+  start() {
+    const s = this.s, g = META[s.game];
+    this.tidy();
+    s.seats = s.people.slice(0, g.max).map((p) => ({ id: p.id, name: p.name }));
+    for (let k = 0; s.seats.length < g.min; k++) s.seats.push({ bot: true, name: BOT_NAMES[k] });
+    s.st = ENGINE[s.game].create(s.seats.length); s.phase = "play"; s.tick = -1;
+    log("start", { game: s.game, seats: s.seats.length });
+    this.after();
+  }
+
+  // 상태가 바뀐 뒤 공통 처리: 종료 확인, 제한시간 갱신, 저장, 전송, 봇 차례
+  after() {
+    const s = this.s;
+    if (s.phase === "play") {
+      if (s.st.over) { s.phase = "over"; s.endsAt = 0; log("over", { game: s.game }); }
+      else if (s.tick !== s.st.tick) { s.tick = s.st.tick; s.endsAt = Date.now() + s.st.clock; }
+    }
+    this.alarmSet(); this.persist(); this.push(); this.bots();
+  }
+
+  alarmSet() {
+    const s = this.s; let at = s.phase === "play" ? s.endsAt : 0;
+    if (at && s.game === "chosung" && s.st.phase === "play" && Date.now() < s.st.t0 + 15000) at = s.st.t0 + 15000;   // 힌트 공개 시점
+    (at ? this.ctx.storage.setAlarm(at) : this.ctx.storage.deleteAlarm()).catch(() => {});
+  }
+
+  async alarm() {
+    const s = this.s;
+    if (s.phase !== "play") return;
+    if (Date.now() < s.endsAt - 50) { this.alarmSet(); this.push(); return; }
+    if (!this.ws.size) { s.phase = "lobby"; s.st = null; s.endsAt = 0; s.people = []; this.persist(); return; }   // 모두 나간 방은 정리
+    ENGINE[s.game].timeout(s.st);
+    this.after();
+  }
+
+  bots() {
+    clearTimeout(this.botTimer);
+    const s = this.s; if (s.phase !== "play") return;
+    const e = ENGINE[s.game], who = () => e.pending(s.st).filter((i) => s.seats[i].bot);
+    if (!who().length) return;
+    this.botTimer = setTimeout(() => {
+      if (s !== this.s || s.phase !== "play") return;
+      const i = who()[0]; if (i == null) return;
+      const err = e.act(s.st, i, e.bot(s.st, i));
+      if (err) { log("bot.err", { game: s.game, err }); return; }   // 제한시간이 지나면 자동 진행된다
+      this.after();
+    }, META[s.game].kind === "board" || s.game === "bluff" ? 900 : 250);
+  }
+
+  send(id, o) { try { this.ws.get(id)?.send(JSON.stringify(o)); } catch {} }
+
+  push() {
+    const s = this.s, host = this.host(), on = s.phase !== "lobby", e = ENGINE[s.game];
+    const wait = s.phase === "play" ? e.pending(s.st) : [];
+    const list = on ? s.seats : s.people;
+    for (const id of this.ws.keys()) {
+      const seat = on ? s.seats.findIndex((x) => x.id === id) : -1;
+      this.send(id, { t: "state", game: s.game, phase: s.phase, host: host === id, seat, now: Date.now(), endsAt: s.endsAt, tick: s.tick, watchers: on ? s.people.filter((p) => !s.seats.some((x) => x.id === p.id)).length : 0,
+        players: list.map((p, i) => ({ name: p.name, bot: !!p.bot, me: p.id === id, host: p.id === host, online: !!p.bot || this.ws.has(p.id), score: on ? s.st.scores[i] : 0, wait: wait.includes(i) })),
+        v: on ? e.view(s.st, seat) : null });
+    }
+  }
+}
