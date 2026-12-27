@@ -18,7 +18,7 @@ const answer = { blocks: (k) => ({ n: k.n }), starbox: (k) => ({ n: k.n }), mirr
 for (const g of GAMES) {
   const e = ENGINE[g.id];
   for (let t = 0; t < (g.id === "march" ? 4 : g.id === "ranch" ? 5 : 40); t++) for (let n = g.min; n <= Math.min(g.max, g.min + 2); n++) {
-    let st = e.create(n), guard = 0;
+    let st = e.create(n, t % 3), guard = 0;
     while (!st.over) {
       if (++guard > 3000) throw new Error(g.id + " never ends");
       st = JSON.parse(JSON.stringify(st));                          // 저장·복원해도 이어져야 한다
@@ -42,11 +42,29 @@ const ctx = { storage: { get: async () => null, put: async () => {}, setAlarm: a
 const room = new Brain(ctx), mk = () => ({ m: [], send(x) { this.m.push(JSON.parse(x)); }, close() {} }), A = mk(), B = mk();
 room.join(A, { id: "id-a", name: "가", game: "auction" }); room.join(B, { id: "id-b", name: "나" });
 room.message("id-b", { t: "start" }); eq(room.s.phase, "lobby", "only host starts");
-room.message("id-a", { t: "start" }); eq(room.s.phase, "play", "host starts");
+room.message("id-a", { t: "start" }); eq(room.s.phase, "intro", "rules first");
+room.message("id-a", { t: "ready" }); eq(room.s.phase, "intro", "waits for everyone"); room.message("id-a", { t: "act", a: { x: 1 } });
+room.message("id-b", { t: "ready" }); eq(room.s.phase, "count", "all ready"); eq(B.m.at(-1).v, null, "nothing to see yet"); room.begin(); eq(room.s.phase, "play", "plays");
 room.message("id-a", { t: "act", a: { x: 13 } });
 eq(B.m.at(-1).v.ch, null, "bid hidden"); eq(JSON.stringify(B.m).includes("id-a"), false, "id hidden");
 room.message("id-b", { t: "act", a: { x: 99 } }); eq(B.m.at(-1).t, "err", "bad move rejected");
 room.message("id-b", { t: "act", a: { x: 1 } }); eq(B.m.at(-1).v.win, 0, "winner shown");
 room.message("id-a", { t: "stop" }); room.message("id-a", { t: "pick", game: "vault" }); room.message("id-a", { t: "start" });
-eq(room.s.seats.length, 3, "bot fills seat"); clearTimeout(room.botTimer);
+eq(room.s.seats.length, 3, "bot fills seat"); room.message("id-a", { t: "stop" }); room.message("id-a", { t: "level", level: 2 }); room.message("id-a", { t: "start", skip: true }); eq(room.s.phase, "count", "rematch skips rules"); room.begin(); eq(room.s.st.lv, 2, "level used"); clearTimeout(room.botTimer);
 console.log("brain ok");
+
+// 설명서 예시가 실제 규칙과 맞는지
+const { GUIDE } = await import("../public/brain-guide.js");
+const { ranchBest } = await import("../src/brain/race.js");
+eq(Object.keys(GUIDE).sort(), GAMES.map((g) => g.id).sort(), "every game has a guide");
+const ex = (id, k) => GUIDE[id].steps[k].v;
+{ const v = ex("ranch", 1), f = ranchInfo(v.mine.fb[0].sel, v.q.val, 4); eq([f.sum, f.per <= v.q.L, f.joined], [v.key.top, true, true], "ranch example"); eq(ranchBest(v.q.val, 4, v.q.L), v.key.top, "ranch example is best"); }
+eq(wiresOk(ex("wires", 1).q, ex("wires", 1).key.sol), true, "wires example");
+eq(countOne(2, 2, ex("starbox", 0).q.stars), ex("starbox", 1).key.n, "star example");
+eq(evalTokens(ex("target", 1).key.tk), ex("target", 1).q.target, "target example");
+for (const s of GUIDE.march.steps) for (const [f, m] of Object.entries(s.v.moves)) eq([...m].sort((a, b) => a - b), marchMoves(s.v.b, +f).sort((a, b) => a - b), "march example");
+eq((lineScore(ex("rows", 1).b, 0) - lineScore(ex("rows", 0).b, 0)) * 2, ex("rows", 1).lastGain, "rows example");
+{ const v = ex("bluff", 1); eq(v.all.flat().filter((d) => d === 1 || d === v.bid.f).length, v.res.total, "bluff example"); }
+{ const c = ex("lock", 1); for (const f of c.mine.fb) { const s = [...f.g].filter((x, i) => x === c.key.code[i]).length; eq([f.s, f.b], [s, [...f.g].filter((x) => c.key.code.includes(x)).length - s], "lock example"); } }
+{ const { h } = ex("blocks", 0).q; let hid = 0; h.forEach((r, a) => r.forEach((x, b) => { for (let z = 0; z < x - 1; z++) if ((h[a + 1]?.[b] ?? 0) > z && (r[b + 1] ?? 0) > z) hid++; })); eq([h.flat().reduce((a, b) => a + b), hid], [ex("blocks", 1).key.n, ex("blocks", 2).key.n], "blocks example"); }
+console.log("guide ok");

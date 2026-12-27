@@ -4,6 +4,7 @@ import { TABLE } from "./brain/table.js";
 
 export const ENGINE = { ...RACE, ...TABLE };
 const META = Object.fromEntries(GAMES.map((g) => [g.id, g]));
+const INTRO_MS = 120000, COUNT_MS = 3200, GRACE_MS = 6000;
 const MAX_ROOM = 12;               // 관전자 포함
 const BOT_NAMES = ["봇 하나", "봇 두리", "봇 세찬", "봇 네모", "봇 다솜", "봇 여울", "봇 일곱"];
 const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n);
@@ -13,10 +14,10 @@ const log = (ev, o = {}) => console.log(JSON.stringify({ ev: "brain." + ev, ...o
 export class Brain {
   constructor(ctx) {
     this.ctx = ctx;
-    this.s = { game: "blocks", phase: "lobby", people: [], seats: [], st: null, endsAt: 0, tick: -1 };
+    this.s = { game: "blocks", level: 1, phase: "lobby", people: [], seats: [], ready: [], st: null, endsAt: 0, tick: -1 };
     this.ws = new Map();           // 사람 id -> WebSocket (id 는 다른 참가자에게 보내지 않는다)
     this.botTimer = null;
-    ctx.blockConcurrencyWhile(async () => { const s = await ctx.storage.get("state"); if (s) this.s = s; });
+    ctx.blockConcurrencyWhile(async () => { const s = await ctx.storage.get("state"); if (s) this.s = { level: 1, ready: [], ...s }; });
   }
 
   persist() { this.ctx.storage.put("state", this.s).catch((e) => log("persist.err", { e: String(e) })); }
@@ -58,6 +59,7 @@ export class Brain {
     const s = this.s;
     if (s.phase === "lobby" || !s.seats.some((x) => x.id === id)) s.people = s.people.filter((p) => p.id !== id);
     this.persist(); this.push();
+    if (s.phase === "intro") setTimeout(() => this.checkReady(), GRACE_MS);   // 새로고침·순간 끊김이면 돌아올 시간을 준다
   }
 
   host() { return (this.s.people.find((p) => this.ws.has(p.id)) || this.s.people[0])?.id; }
@@ -70,21 +72,46 @@ export class Brain {
       const err = ENGINE[s.game].act(s.st, i, m.a && typeof m.a === "object" ? m.a : {});
       if (err) { this.send(id, { t: "err", msg: err }); return; }
       this.after();
+    } else if (m.t === "ready" && s.phase === "intro") {
+      const i = s.seats.findIndex((x) => x.id === id);
+      if (i >= 0 && !s.ready.includes(i)) s.ready.push(i);
+      this.persist(); this.push(); this.checkReady();
     } else if (!host) return;
-    else if (m.t === "pick" && s.phase !== "play" && META[m.game]) { s.game = m.game; s.phase = "lobby"; s.st = null; this.persist(); this.push(); }
-    else if (m.t === "start" && s.phase !== "play") this.start();
+    else if (m.t === "pick" && this.idle() && META[m.game]) { s.game = m.game; s.phase = "lobby"; s.st = null; this.persist(); this.push(); }
+    else if (m.t === "level" && this.idle() && [0, 1, 2].includes(m.level)) { s.level = m.level; this.persist(); this.push(); }
+    else if (m.t === "start" && this.idle()) this.start(!!m.skip);
+    else if (m.t === "go" && s.phase === "intro") this.count();
     else if (m.t === "stop" && s.phase !== "lobby") { s.phase = "lobby"; s.st = null; s.endsAt = 0; this.tidy(); this.after(); }
   }
 
+  idle() { return this.s.phase === "lobby" || this.s.phase === "over"; }
+
   tidy() { this.s.people = this.s.people.filter((p) => this.ws.has(p.id)); }
 
-  start() {
+  // 시작 → 규칙 설명(intro) → 3초 세기(count) → 게임(play). 다시 하기는 설명을 건너뛴다
+  start(skip) {
     const s = this.s, g = META[s.game];
     this.tidy();
     s.seats = s.people.slice(0, g.max).map((p) => ({ id: p.id, name: p.name }));
     for (let k = 0; s.seats.length < g.min; k++) s.seats.push({ bot: true, name: BOT_NAMES[k] });
-    s.st = ENGINE[s.game].create(s.seats.length); s.phase = "play"; s.tick = -1;
-    log("start", { game: s.game, seats: s.seats.length });
+    s.st = null; s.ready = [];
+    if (skip) { this.count(); return; }
+    s.phase = "intro"; s.endsAt = Date.now() + INTRO_MS;
+    this.after();
+  }
+
+  checkReady() {   // 접속해 있는 참가자가 모두 준비하면 바로 시작
+    const s = this.s; if (s.phase !== "intro") return;
+    const need = s.seats.flatMap((x, i) => (!x.bot && this.ws.has(x.id) ? [i] : []));
+    if (need.length && need.every((i) => s.ready.includes(i))) this.count();
+  }
+
+  count() { this.s.phase = "count"; this.s.endsAt = Date.now() + COUNT_MS; this.after(); }
+
+  begin() {
+    const s = this.s;
+    s.st = ENGINE[s.game].create(s.seats.length, s.level); s.phase = "play"; s.tick = -1;
+    log("start", { game: s.game, level: s.level, seats: s.seats.length });
     this.after();
   }
 
@@ -99,16 +126,18 @@ export class Brain {
   }
 
   alarmSet() {
-    const s = this.s; let at = s.phase === "play" ? s.endsAt : 0;
-    if (at && s.game === "chosung" && s.st.phase === "play" && Date.now() < s.st.t0 + 15000) at = s.st.t0 + 15000;   // 힌트 공개 시점
+    const s = this.s; let at = this.idle() ? 0 : s.endsAt;
+    if (s.phase === "play" && s.game === "chosung" && s.st.phase === "play" && Date.now() < s.st.t0 + s.st.clock / 2) at = s.st.t0 + s.st.clock / 2;   // 힌트 공개 시점
     (at ? this.ctx.storage.setAlarm(at) : this.ctx.storage.deleteAlarm()).catch(() => {});
   }
 
   async alarm() {
     const s = this.s;
-    if (s.phase !== "play") return;
+    if (this.idle()) return;
     if (Date.now() < s.endsAt - 50) { this.alarmSet(); this.push(); return; }
     if (!this.ws.size) { s.phase = "lobby"; s.st = null; s.endsAt = 0; s.people = []; this.persist(); return; }   // 모두 나간 방은 정리
+    if (s.phase === "intro") { this.count(); return; }
+    if (s.phase === "count") { this.begin(); return; }
     ENGINE[s.game].timeout(s.st);
     this.after();
   }
@@ -130,14 +159,14 @@ export class Brain {
   send(id, o) { try { this.ws.get(id)?.send(JSON.stringify(o)); } catch {} }
 
   push() {
-    const s = this.s, host = this.host(), on = s.phase !== "lobby", e = ENGINE[s.game];
+    const s = this.s, host = this.host(), on = s.phase !== "lobby", live = !!s.st && on, e = ENGINE[s.game];
     const wait = s.phase === "play" ? e.pending(s.st) : [];
     const list = on ? s.seats : s.people;
     for (const id of this.ws.keys()) {
       const seat = on ? s.seats.findIndex((x) => x.id === id) : -1;
-      this.send(id, { t: "state", game: s.game, phase: s.phase, host: host === id, seat, now: Date.now(), endsAt: s.endsAt, tick: s.tick, watchers: on ? s.people.filter((p) => !s.seats.some((x) => x.id === p.id)).length : 0,
-        players: list.map((p, i) => ({ name: p.name, bot: !!p.bot, me: p.id === id, host: p.id === host, online: !!p.bot || this.ws.has(p.id), score: on ? s.st.scores[i] : 0, wait: wait.includes(i) })),
-        v: on ? e.view(s.st, seat) : null });
+      this.send(id, { t: "state", game: s.game, level: s.level, phase: s.phase, host: host === id, seat, now: Date.now(), endsAt: s.endsAt, tick: s.tick, watchers: on ? s.people.filter((p) => !s.seats.some((x) => x.id === p.id)).length : 0,
+        players: list.map((p, i) => ({ name: p.name, bot: !!p.bot, me: p.id === id, host: p.id === host, online: !!p.bot || this.ws.has(p.id), score: live ? s.st.scores[i] : 0, ready: !!p.bot || s.ready.includes(i), wait: wait.includes(i) })),
+        v: live ? e.view(s.st, seat) : null });
     }
   }
 }

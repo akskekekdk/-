@@ -1,5 +1,6 @@
 import { GAMES, KINDS } from "/brain-meta.js";
 import { DRAW } from "/brain-draw.js";
+import { drawGuide } from "/brain-guide.js";
 const $ = (s) => document.querySelector(s), META = Object.fromEntries(GAMES.map((g) => [g.id, g]));
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
@@ -7,6 +8,25 @@ let pid = store.get("brPid"); if (!pid) { pid = crypto.randomUUID(); store.set("
 $("#name").value = store.get("slName") || "";
 
 let room = null, ws = null, st = null, offset = 0, retry = 0, wantGame = null, L = {}, Lkey = "", drawn = "";
+const LEVEL = ["쉬움", "보통", "어려움"];
+// ---- 효과음(파일 없이 합성) ----
+let mute = store.get("brMute") === "1", ac = null, prev = {}, lastTick = 0;
+function beep(notes, type = "triangle", vol = 0.09) {
+  if (mute) return;
+  try {
+    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume();
+    notes.forEach(([f, at, len]) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len); });
+  } catch {}
+}
+const SND = { tap: () => beep([[520, 0, 0.05]], "sine", 0.05), good: () => beep([[523, 0, 0.12], [659, 0.09, 0.12], [784, 0.18, 0.22]]), bad: () => beep([[220, 0, 0.16], [165, 0.13, 0.25]]), turn: () => beep([[660, 0, 0.1], [880, 0.11, 0.16]]), tick: () => beep([[900, 0, 0.04]], "square", 0.03), go: () => beep([[880, 0, 0.3]]), win: () => beep([[523, 0, 0.14], [659, 0.13, 0.14], [784, 0.26, 0.14], [1047, 0.39, 0.5]]) };
+const muteUi = () => { $("#mute").textContent = mute ? "🔇" : "🔊"; $("#mute").setAttribute("aria-label", mute ? "소리 켜기" : "소리 끄기"); };
+$("#mute").onclick = () => { mute = !mute; store.set("brMute", mute ? "1" : "0"); muteUi(); SND.tap(); }; muteUi();
+$("#stage").addEventListener("click", (e) => { if (e.target.closest("button")) SND.tap(); });
+// ---- 규칙 창: 게임 도중에도 볼 수 있다 ----
+$("#help").onclick = () => { if (!st) return; drawGuide($("#gbox"), META[st.game], { page: 0 }); $("#gdlg").showModal(); };
+$("#gclose").onclick = () => $("#gdlg").close();
+$("#gdlg").onclick = (e) => { if (e.target === $("#gdlg")) $("#gdlg").close(); };
+let page = { page: 0 };
 const act = (a) => send({ t: "act", a });
 const send = (o) => { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); else toast("연결이 끊겼어요. 다시 연결하는 중…"); };
 let tt; function toast(m) { $("#toast").textContent = m; $("#toast").style.display = "block"; clearTimeout(tt); tt = setTimeout(() => ($("#toast").style.display = "none"), 2400); }
@@ -42,7 +62,7 @@ function connect() {
 }
 setInterval(() => { if (ws?.readyState === 1) ws.send('{"t":"ping"}'); }, 25000);
 function home() { const w = ws; ws = null; room = null; st = null; drawn = ""; w?.close(); history.replaceState(null, "", "/brain"); $("#room").style.display = "none"; $("#home").style.display = "block"; }
-$("#back").onclick = () => { if (st?.phase !== "play" || st.seat < 0 || confirm("게임이 진행 중이에요. 나갈까요?")) home(); };
+$("#back").onclick = () => { if (!st || st.phase === "lobby" || st.phase === "over" || st.seat < 0 || confirm("게임이 진행 중이에요. 나갈까요?")) home(); };
 $("#stop").onclick = () => { if (st?.phase !== "play" || confirm("게임을 끝내고 대기실로 돌아갈까요?")) send({ t: "stop" }); };
 $("#link").onclick = async () => { const u = location.origin + "/brain?room=" + room; try { await navigator.clipboard.writeText(u); toast("링크를 복사했어요"); } catch { prompt("링크를 복사하세요", u); } };
 
@@ -50,14 +70,33 @@ function render() {
   const g = META[st.game], v = st.v;
   $("#title").textContent = `${g.icon} ${g.name}`; $("#rnd").textContent = v?.round && st.phase === "play" ? (v.rounds ? `${v.round}/${v.rounds}` : `${v.round}라운드`) : "";
   $("#stop").style.display = st.host && st.phase !== "lobby" ? "" : "none";
-  $("#people").innerHTML = st.players.map((p, i) => `<div class="p ${p.me ? "me" : ""} ${p.online ? "" : "off"}" ${g.kind === "board" && st.phase !== "lobby" ? `style="border-left-color:var(--s${i})"` : ""}><span class="n">${p.host ? "👑 " : p.bot ? "🤖 " : ""}${esc(p.name)}</span>${st.phase === "play" ? `<i>${p.wait ? "생각 중" : v.phase === "play" && g.kind === "race" ? "완료" : ""}</i>` : ""}${st.phase !== "lobby" ? `<b>${p.score}</b>` : ""}</div>`).join("") + (st.watchers ? `<div class="mut">관전 ${st.watchers}명</div>` : "");
-  const sig = JSON.stringify([st.phase, st.game, st.host, st.seat, v, st.phase === "lobby" && st.players.length, st.phase === "over" && st.players]);
+  $("#people").innerHTML = st.players.map((p, i) => `<div class="p ${p.me ? "me" : ""} ${p.online ? "" : "off"}" ${g.kind === "board" && st.phase !== "lobby" ? `style="border-left-color:var(--s${i})"` : ""}><span class="n">${p.host ? "👑 " : p.bot ? "🤖 " : ""}${esc(p.name)}</span>${st.phase === "play" ? `<i>${p.wait ? "생각 중" : v.phase === "play" && g.kind === "race" ? "완료" : ""}</i>` : ""}${st.phase === "intro" ? `<i>${p.ready ? "✅ 준비" : "읽는 중"}</i>` : ""}${st.v ? `<b>${p.score}</b>` : ""}</div>`).join("") + (st.watchers ? `<div class="mut">관전 ${st.watchers}명</div>` : "");
+  document.body.dataset.kind = g.kind; sounds(v);
+  const sig = JSON.stringify([st.phase, st.game, st.level, st.phase === "intro" && st.players, st.host, st.seat, v, st.phase === "lobby" && st.players.length, st.phase === "over" && st.players]);
   if (sig === drawn) return;                       // 남의 상태만 바뀌면 입력 중인 화면을 건드리지 않는다
   drawn = sig;
   const key = [st.game, st.phase, v?.phase, st.tick].join(); if (key !== Lkey) { Lkey = key; L = {}; }
   const el = $("#stage");
-  if (st.phase === "lobby") return lobby(el, g);
-  redraw();
+  if (st.phase === "lobby") { page = { page: 0 }; return lobby(el, g); }
+  if (st.phase === "intro") return intro(el, g);
+  if (st.phase === "count") { el.innerHTML = '<p class="mut">곧 시작합니다</p><p id="cnt" aria-live="assertive"></p>'; return; }
+  el.classList.add("fresh"); redraw(); el.offsetWidth; setTimeout(() => el.classList.remove("fresh"), 700);
+}
+function sounds(v) {
+  const k = `${st.phase}|${v?.phase}|${st.tick}`, my = v && st.seat >= 0;
+  if (prev.k !== undefined && prev.k !== k) {
+    if (st.phase === "over" && prev.phase === "play") SND.win();
+    else if (my && v.phase === "reveal") { const s = st.players[st.seat].score; (s > (prev.score ?? 0) ? SND.good : SND.bad)(); }
+    else if (my && v.turn === st.seat && prev.turn !== st.seat && st.phase === "play") { SND.turn(); navigator.vibrate?.(40); }
+  }
+  prev = { k, phase: st.phase, turn: v?.turn, score: my && v.phase !== "reveal" ? st.players[st.seat].score : prev.score };
+}
+function intro(el, g) {
+  const me = st.players[st.seat], left = st.players.filter((p) => !p.ready && p.online).length;
+  if (!el.querySelector("#gin")) el.innerHTML = '<div id="gin"></div><div id="gready"></div>';
+  if (!el.querySelector(".guide")) drawGuide($("#gin"), g, page);       // 남이 준비를 눌러도 읽던 쪽은 그대로 둔다
+  $("#gready").innerHTML = `${me ? `<button id="rdy" class="acc" ${me.ready ? "disabled" : ""}>${me.ready ? "준비 완료! 기다리는 중…" : "규칙을 이해했어요 · 준비 완료"}</button>` : '<p class="mut">관전 중입니다.</p>'}<p class="mut">${left ? `${left}명이 아직 읽고 있어요. 시간이 다 되면 자동으로 시작합니다.` : ""}</p>${st.host && left && me?.ready ? '<button id="force">기다리지 않고 시작</button>' : ""}`;
+  if ($("#rdy")) $("#rdy").onclick = () => send({ t: "ready" }); if ($("#force")) $("#force").onclick = () => send({ t: "go" });
 }
 function redraw() {
   if (!st?.v) return;
@@ -69,20 +108,38 @@ function redraw() {
 }
 function lobby(el, g) {
   const n = st.players.length, bots = Math.max(0, g.min - n);
-  el.innerHTML = `<p class="big">${g.icon} ${g.name}</p><p class="mut">${g.desc} · ${players(g)}</p><ul class="rules">${g.rules.map((r) => `<li>${r}</li>`).join("")}</ul>
-  <p>방 코드 <b class="big">${esc(room)}</b></p>${n > g.max ? `<p class="mut">먼저 들어온 ${g.max}명이 참여하고 나머지는 관전합니다.</p>` : ""}
-  ${st.host ? `<button id="go" class="acc" style="min-width:220px;padding:14px">${bots ? `컴퓨터 ${bots}명과 시작` : "시작"}</button><div class="row c"><label for="sel" class="mut">다른 게임</label><select id="sel" style="padding:9px;background:#141a21;color:#fff;border:1px solid #2e3844;font:inherit">${GAMES.map((x) => `<option value="${x.id}" ${x === g ? "selected" : ""}>${x.name}</option>`).join("")}</select></div>` : '<p class="mut">방장이 시작하기를 기다리고 있어요.</p>'}`;
-  if (st.host) { $("#go").onclick = () => send({ t: "start" }); $("#sel").onchange = (e) => send({ t: "pick", game: e.target.value }); }
+  const vs = g.kind !== "race";
+  el.innerHTML = `<div class="hero"><span class="gi">${g.icon}</span><h2>${g.name}</h2><p>${g.desc}</p><p class="mut">${KINDS[g.kind]} · ${players(g)}</p></div>
+  <div class="codebox"><span class="mut">방 코드</span><b>${esc(room)}</b><button id="inv">초대 링크</button></div>${n > g.max ? `<p class="mut">먼저 들어온 ${g.max}명이 참여하고 나머지는 관전합니다.</p>` : ""}
+  <div class="lv" role="group" aria-label="난이도">${LEVEL.map((x, i) => `<button data-lv="${i}" class="${st.level === i ? "on" : ""}" aria-pressed="${st.level === i}" ${st.host ? "" : "disabled"}>${x}</button>`).join("")}</div><p class="mut">${vs ? "난이도는 컴퓨터 상대의 실력입니다." : "난이도에 따라 문제와 제한시간이 달라집니다."}</p>
+  ${st.host ? `<button id="go" class="acc">${bots ? `컴퓨터 ${bots}명과 시작` : "시작"}</button><p class="mut">시작하면 규칙 설명이 먼저 나옵니다.</p><div class="row c"><label for="sel" class="mut">다른 게임</label><select id="sel">${GAMES.map((x) => `<option value="${x.id}" ${x === g ? "selected" : ""}>${x.name}</option>`).join("")}</select></div>` : '<p class="mut">방장이 시작하기를 기다리고 있어요.</p>'}`;
+  $("#inv").onclick = () => $("#link").click();
+  if (st.host) { $("#go").onclick = () => send({ t: "start" }); $("#sel").onchange = (e) => send({ t: "pick", game: e.target.value }); el.querySelectorAll("[data-lv]").forEach((b) => (b.onclick = () => send({ t: "level", level: +b.dataset.lv }))); }
 }
+let best = {};
 function over(el) {
-  const s = st.players.map((p) => ({ ...p })).sort((a, b) => b.score - a.score), top = s[0].score, win = s.filter((p) => p.score === top);
-  const title = s.length === 1 ? `최종 ${top}점` : win.length > 1 ? "무승부!" : `🏆 ${esc(win[0].name)} 승리!`;
-  el.insertAdjacentHTML("afterbegin", `<p class="big">${title}</p>${st.host ? '<div class="row c"><button id="again" class="acc">한 판 더</button><button id="lob">대기실로</button></div>' : '<p class="mut">방장이 다음 판을 고르고 있어요.</p>'}`);
-  if (st.host) { $("#again").onclick = () => send({ t: "start" }); $("#lob").onclick = () => send({ t: "stop" }); }
+  const g = META[st.game], s = st.players.map((p, i) => ({ ...p, i })).sort((a, b) => b.score - a.score), top = s[0].score, win = s.filter((p) => p.score === top), h = st.v.hist || [];
+  let extra = "";
+  if (g.kind === "race" && st.seat >= 0) {       // 내 라운드별 점수와 최고 기록
+    const mine = st.players[st.seat].score, max = h.length * 100, r = max ? mine / max : 0, key = `brBest:${g.id}:${st.level}`;
+    if (best.st !== st.tick || best.key !== key) { const old = +(store.get(key) || 0); best = { st: st.tick, key, old, isNew: mine > old }; if (mine > old) store.set(key, mine); }
+    extra = `<p class="stars" aria-label="별 ${r >= 0.8 ? 3 : r >= 0.55 ? 2 : r >= 0.25 ? 1 : 0}개">${[0.25, 0.55, 0.8].map((x) => `<span class="${r >= x ? "on" : ""}">★</span>`).join("")}</p><p>${LEVEL[st.level]} 최고 기록 ${best.isNew ? `<b class="ok">${mine}점 갱신!</b>` : `${best.old}점`}</p><div class="bars" aria-label="라운드별 점수">${h.map((x, i) => `<div><b>${x[st.seat]}</b><i style="height:${Math.max(3, x[st.seat] * 0.6)}px"></i><small>${i + 1}</small></div>`).join("")}</div>`;
+  }
+  const title = s.length === 1 ? `최종 ${top}점` : win.length > 1 ? "무승부!" : `${esc(win[0].name)} 승리!`, rank = (p) => 1 + s.filter((x) => x.score > p.score).length;
+  const party = win.some((p) => p.me) && s.length > 1 || best.isNew && g.kind === "race";
+  el.insertAdjacentHTML("afterbegin", `<div class="fin">${party ? `<div class="conf" aria-hidden="true">${Array.from({ length: 28 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${["#f2a900", "#4fb4ff", "#ff7bb0", "#63d68b"][i % 4]};animation-delay:${(i % 7) * 0.12}s"></i>`).join("")}</div>` : ""}<p class="title">${s.length > 1 && win.length === 1 ? "🏆 " : ""}${title}</p>${s.length > 1 ? `<ol class="podium">${s.map((p) => `<li class="${p.me ? "me" : ""}"><span>${["🥇", "🥈", "🥉"][rank(p) - 1] || rank(p)}</span><b>${esc(p.name)}</b><em>${p.score}</em></li>`).join("")}</ol>` : ""}${extra}${st.host ? '<div class="row c"><button id="again" class="acc">한 판 더</button><button id="lob">대기실로</button></div>' : '<p class="mut">방장이 다음 판을 고르고 있어요.</p>'}</div><p class="mut">마지막 화면</p>`);
+  if (st.host) { $("#again").onclick = () => send({ t: "start", skip: true }); $("#lob").onclick = () => send({ t: "stop" }); }
 }
+let span = [0, 1];
 setInterval(() => {
-  const c = $("#clock"); if (!st?.endsAt || st.phase !== "play") { c.textContent = ""; return; }
-  const s = Math.max(0, Math.ceil((st.endsAt - Date.now() - offset) / 1000)); c.textContent = s; c.classList.toggle("low", s <= 5);
-}, 200);
+  const c = $("#clock"), bar = $("#tbar"), live = st?.endsAt && ["intro", "count", "play"].includes(st.phase);
+  if (!live) { c.textContent = ""; bar.style.width = "0"; return; }
+  const ms = Math.max(0, st.endsAt - Date.now() - offset), s = Math.ceil(ms / 1000);
+  if (span[0] !== st.endsAt) span = [st.endsAt, Math.max(ms, 1)];
+  c.textContent = st.phase === "count" ? "" : s; c.classList.toggle("low", s <= 5); bar.style.width = (100 * ms) / span[1] + "%"; bar.classList.toggle("low", s <= 5);
+  if (st.phase === "count" && $("#cnt")) { const t = Math.min(3, s) || "시작!"; if ($("#cnt").textContent !== String(t)) { $("#cnt").textContent = t; SND.tick(); } }
+  const urgent = st.phase === "play" && st.seat >= 0 && st.players[st.seat].wait;
+  if (urgent && s <= 5 && s > 0 && s !== lastTick) SND.tick(); lastTick = s;
+}, 100);
 fetch("/version.json", { cache: "no-store" }).then((r) => r.json()).then((v) => ($("#ver").textContent = v.version)).catch(() => {});
 const q = new URLSearchParams(location.search).get("room"); if (q) { $("#code").value = q.toUpperCase().slice(0, 6); if ($("#name").value) $("#join").click(); }

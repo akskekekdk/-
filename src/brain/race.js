@@ -5,27 +5,30 @@ export const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i-
 const REVEAL_MS = 6000;
 
 // gen(round) -> { q, key, pre?, preMs? } / submit(st, me, a, speed) -> { done, pts, fb } | "오류"
+const TIME = [1.4, 1, 0.75];          // 난이도별 제한시간 배율 (쉬움·보통·어려움)
 function race({ rounds, ms, gen, submit, late, finish, extra }) {
+  const limit = (st) => Math.round(ms * TIME[st.lv ?? 1]);
   const start = (st) => {
-    const g = gen(st.round);
+    const g = gen(st.round, st.lv ?? 1);
     st.q = g.q; st.key = g.key; st.pre = g.pre || null;
     st.p = st.scores.map(() => ({ done: false, pts: 0, fb: [] }));
-    if (g.pre) phase(st, "pre", g.preMs); else phase(st, "play", ms);
+    if (g.pre) phase(st, "pre", g.preMs); else phase(st, "play", limit(st));
   };
   const phase = (st, name, len) => { st.phase = name; st.clock = len; st.t0 = Date.now(); st.tick++; };
   const reveal = (st) => {
     if (late) for (const me of st.p) if (!me.done) me.pts = late(st, me);
     if (finish) finish(st);
     st.p.forEach((me, i) => { me.pts = Math.max(0, Math.round(me.pts)); st.scores[i] += me.pts; });
+    (st.hist ||= []).push(st.p.map((x) => x.pts));
     phase(st, "reveal", REVEAL_MS);
   };
   return {
-    create(n) { const st = { tick: 0, round: 1, over: false, scores: Array(n).fill(0) }; start(st); return st; },
+    create(n, lv = 1) { const st = { lv, hist: [], tick: 0, round: 1, over: false, scores: Array(n).fill(0) }; start(st); return st; },
     pending: (st) => (st.phase === "play" ? st.p.flatMap((me, i) => (me.done ? [] : [i])) : []),
     act(st, i, a) {
       const me = st.p[i];
       if (st.phase !== "play" || me.done) return "지금은 낼 수 없어요";
-      const speed = Math.max(0, 1 - (Date.now() - st.t0) / ms);
+      const speed = Math.max(0, 1 - (Date.now() - st.t0) / limit(st));
       const r = submit(st, me, a, speed);
       if (typeof r === "string") return r;
       me.done = !!r.done; if (r.pts != null) me.pts = r.pts;
@@ -34,7 +37,7 @@ function race({ rounds, ms, gen, submit, late, finish, extra }) {
       return null;
     },
     timeout(st) {
-      if (st.phase === "pre") phase(st, "play", ms);
+      if (st.phase === "pre") phase(st, "play", limit(st));
       else if (st.phase === "play") reveal(st);
       else if (st.round >= rounds) st.over = true;
       else { st.round++; start(st); }
@@ -42,7 +45,7 @@ function race({ rounds, ms, gen, submit, late, finish, extra }) {
     view(st, i) {
       const rv = st.phase === "reveal";
       return { phase: st.phase, round: st.round, rounds, q: st.phase === "pre" ? st.pre : st.q, mine: st.p[i] || null,
-        key: rv ? st.key : null, gains: rv ? st.p.map((x) => x.pts) : null, ...(extra ? extra(st, i) : {}) };
+        key: rv ? st.key : null, gains: rv ? st.p.map((x) => x.pts) : null, hist: st.hist || [], ...(extra ? extra(st, i) : {}) };
     },
   };
 }
@@ -50,13 +53,13 @@ const good = (speed) => 60 + 40 * speed;
 const int = (x) => (Number.isInteger(x) ? x : null);
 
 // 1. 숨은 블록
-export function genBlocks(round) {
-  const n = round < 3 ? 3 : 4, h = [];
+export function genBlocks(round, lv = 1) {
+  const n = lv === 0 || (lv === 1 && round < 3) ? 3 : 4, h = [];
   for (let r = 0; r < n; r++) { h.push([]); for (let c = 0; c < n; c++) {   // 보는 쪽으로 갈수록 낮아져 모든 기둥의 윗면이 보인다
     const lim = Math.min(r ? h[r - 1][c] : n + 1, c ? h[r][c - 1] : n + 1);
     h[r].push(Math.max(0, lim - (Math.random() < 0.5 ? 0 : ri(1, 2))));
   } }
-  if (h[0][0] < 2) return genBlocks(round);
+  if (h[0][0] < 2) return genBlocks(round, lv);
   let total = 0, hidden = 0;
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) for (let z = 0; z < h[r][c]; z++) {
     total++;
@@ -77,30 +80,30 @@ export function countOne(W, H, stars) {
     if (stars.filter(([r, x]) => r >= a && r <= b && x >= c && x <= d).length === 1) k++;
   return k;
 }
-function genStar(round) {
-  const [W, H, s] = [[3, 3, 2], [4, 3, 2], [4, 3, 3], [4, 4, 3], [4, 4, 4]][round - 1];
+function genStar(round, lv) {
+  const [W, H, s] = [[3, 2, 2], [3, 3, 2], [4, 3, 2], [4, 3, 3], [4, 4, 3], [4, 4, 4], [5, 4, 4]][round - 1 + lv];
   const cells = shuffle(Array.from({ length: W * H }, (_, i) => [Math.floor(i / W), i % W])).slice(0, s);
   return { q: { W, H, stars: cells }, key: { n: countOne(W, H, cells) } };
 }
 // 3. 빠진 날개
 const SYM = { lr: (r, c, n) => [r, n - 1 - c], ud: (r, c, n) => [n - 1 - r, c], diag: (r, c) => [c, r], rot: (r, c, n) => [n - 1 - r, n - 1 - c] };
-function genMirror(round) {
-  const n = round < 3 ? 6 : 8, type = shuffle(Object.keys(SYM))[0], on = new Set(), miss = [];
+function genMirror(round, lv) {
+  const n = lv === 0 || (lv === 1 && round < 3) ? 6 : 8, type = shuffle(Object.keys(SYM))[0], on = new Set(), miss = [];
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
     const [r2, c2] = SYM[type](r, c, n), a = r * n + c, b = r2 * n + c2;
     if (a > b || Math.random() > 0.45) continue;
     if (a !== b && Math.random() < 0.4) { const [keep, gone] = shuffle([a, b]); on.add(keep); miss.push(gone); }
     else { on.add(a); on.add(b); }
   }
-  if (miss.length < 3) return genMirror(round);
+  if (miss.length < 3) return genMirror(round, lv);
   return { q: { n, type, on: [...on] }, key: { miss: miss.sort((a, b) => a - b) } };
 }
 // 4. 깃발 감별사: [나라, 형태, 색...]
 const FLAGS = `독일 h 111 d00 fc0|네덜란드 h a22 fff 24a|러시아 h fff 03a d22|헝가리 h c33 fff 475|불가리아 h fff 096 d21|에스토니아 h 07c 111 fff|리투아니아 h fb1 064 c12|오스트리아 h e23 fff e23|아르메니아 h d01 03a fa0|가봉 h 094 fd1 37c|시에라리온 h 1b3 fff 07c|예멘 h c12 fff 111|볼리비아 h d21 fe0 073|우크라이나 h 05b fd0|폴란드 h fff d14|인도네시아 h e01 fff|태국 h a12 fff 227 227 fff a12|콜롬비아 h fd1 fd1 038 c12|모리셔스 h e23 126 fd0 0a5|라트비아 h 913 913 fff 913 913|프랑스 v 025 fff e23|이탈리아 v 094 fff c23|아일랜드 v 196 fff f83|벨기에 v 111 fd2 e23|루마니아 v 027 fd1 c12|페루 v d12 fff d12|나이지리아 v 085 fff 085|기니 v c12 fd1 096|말리 v 1b3 fd1 c12|코트디부아르 v f70 fff 096|스웨덴 x 06a fc0|덴마크 x c13 fff|핀란드 x fff 036|노르웨이 x b02 fff 025|아이슬란드 x 049 fff d12|일본 o fff b02|방글라데시 o 064 f43|팔라우 o 4ad fe0|스위스 p d00 fff`
   .split("|").map((s) => { const [name, k, ...c] = s.split(" "); return { name, f: { k, c } }; });
-function genFlags(round) {
+function genFlags(round, lv) {
   const t = pick(FLAGS), same = shuffle(FLAGS.filter((x) => x !== t && x.f.k === t.f.k)), rest = shuffle(FLAGS.filter((x) => x !== t && x.f.k !== t.f.k));
-  const opts = shuffle([t, ...[...same, ...rest].slice(0, 3)]), byName = round % 2 === 0;
+  const opts = shuffle([t, ...(lv ? [...same, ...rest] : rest).slice(0, 3)]), byName = round % 2 === 0;
   return { q: byName ? { name: t.name, flags: opts.map((o) => o.f) } : { flag: t.f, names: opts.map((o) => o.name) }, key: { i: opts.indexOf(t), name: t.name } };
 }
 const choiceSubmit = (st, me, a, sp) => {
@@ -108,11 +111,11 @@ const choiceSubmit = (st, me, a, sp) => {
   return { done: true, pts: i === st.key.i ? good(sp) : st.key.near?.includes(i) ? 30 : 0, fb: { i, ok: i === st.key.i } };
 };
 // 5. 한가운데 색
-function genMid(round) {
+function genMid(round, lv) {
   const rnd = () => [ri(20, 235), ri(20, 235), ri(20, 235)];
   let a = rnd(), b = rnd();
   while (Math.hypot(...a.map((x, i) => x - b[i])) < 170) b = rnd();
-  const d = [0.16, 0.13, 0.11, 0.09, 0.075, 0.06][round - 1], ts = shuffle([-2, -1, 0, 1, 2]);
+  const d = [0.16, 0.13, 0.11, 0.09, 0.075, 0.06][round - 1] * [1.4, 1, 0.75][lv], ts = shuffle([-2, -1, 0, 1, 2]);
   const mix = (t) => `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(",")})`;
   return { q: { a: mix(0), b: mix(1), opts: ts.map((k) => mix(0.5 + k * d)) }, key: { i: ts.indexOf(0), near: [ts.indexOf(-1), ts.indexOf(1)] } };
 }
@@ -152,13 +155,13 @@ const lockSubmit = (st, me, a, sp) => {
   if (!/^\d{4}$/.test(g) || new Set(g).size < 4) return "서로 다른 숫자 4개를 입력해 주세요";
   const code = st.key.code, s = [...g].filter((x, i) => x === code[i]).length, b = [...g].filter((x) => code.includes(x)).length - s;
   const k = me.fb.length + 1, ok = s === 4;
-  return { done: ok || k >= 10, pts: ok ? 110 - 8 * k + 20 * sp : 0, fb: { g, s, b, ok } };
+  return { done: ok || k >= 10, pts: ok ? Math.min(100, 110 - 8 * k + 20 * sp) : 0, fb: { g, s, b, ok } };
 };
 // 8. 뒤집힌 카드
-function genRecall() {
+function genRecall(round, lv) {
   const deck = shuffle([0, 1, 2, 3].flatMap((c) => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ c, n })))).slice(0, 16);
   const pos = shuffle(deck.map((_, i) => i)).slice(0, 3);
-  return { pre: { cards: deck }, preMs: 10000, q: { ask: pos.map((i) => deck[i]) }, key: { pos, cards: deck } };
+  return { pre: { cards: deck }, preMs: [14000, 10000, 7000][lv], q: { ask: pos.map((i) => deck[i]) }, key: { pos, cards: deck } };
 }
 const recallSubmit = (st, me, a, sp) => {
   const pos = Array.isArray(a.pos) ? a.pos : [];
@@ -167,12 +170,12 @@ const recallSubmit = (st, me, a, sp) => {
   return { done: true, pts: k * 25 + (k === 3 ? 25 * sp : 0), fb: { pos, ok: k === 3 } };
 };
 // 9. 제일 큰 식
-function genHeavier(round) {
-  const one = () => { const t = ri(0, 3), a = ri(3, 9 + round), b = ri(3, 9), c = ri(2, 25);
+function genHeavier(round, lv) {
+  const one = () => { const t = ri(0, 3), a = ri(3, 5 + round + lv * 4), b = ri(3, 9), c = ri(2, 25);
     return t === 0 ? [`${a} × ${b}`, a * b] : t === 1 ? [`${a} × ${b} + ${c}`, a * b + c] : t === 2 ? [`${a} × ${b} − ${c}`, a * b - c] : [`${a * 3 + c} + ${b * 4}`, a * 3 + c + b * 4]; };
   for (;;) {
     const o = [one(), one(), one()], v = o.map((x) => x[1]), s = [...v].sort((x, y) => y - x);
-    if (new Set(v).size === 3 && s[0] - s[2] <= 24) return { q: { ex: o.map((x) => x[0]) }, key: { i: v.indexOf(s[0]), v } };
+    if (new Set(v).size === 3 && s[0] - s[2] <= [40, 24, 14][lv]) return { q: { ex: o.map((x) => x[0]) }, key: { i: v.indexOf(s[0]), v } };
   }
 }
 // 10. 초성 탐정
@@ -197,7 +200,7 @@ export function ranchInfo(sel, val, n) {
   while (q.length) { const i = q.pop(); if (seen.has(i)) continue; seen.add(i); for (const j of nb(i, n)) if (s.has(j)) q.push(j); }
   return { per, sum, joined: s.size > 0 && seen.size === s.size };
 }
-function ranchBest(val, n, L) {   // 직사각형에서 출발해 한 칸씩 더하고 빼며 개선(기준 점수용)
+export function ranchBest(val, n, L) {   // 직사각형에서 출발해 한 칸씩 더하고 빼며 개선(기준 점수용)
   let best = 0;
   for (let a = 0; a < n; a++) for (let b = a; b < n; b++) for (let c = 0; c < n; c++) for (let d = c; d < n; d++) {
     if (2 * (b - a + d - c + 2) > L) continue;
@@ -232,8 +235,8 @@ const ranchFinish = (st) => {
   for (const m of st.p) m.pts = m.fb.length ? (100 * Math.max(0, m.fb[0].sum)) / top : 0;
 };
 // 12. 전선 정리: 판 전체를 지나는 한붓길을 섞은 뒤 토막 내어 항상 풀이가 있는 문제를 만든다
-function genWires(round) {
-  const n = round < 3 ? 5 : 6, k = n;
+function genWires(round, lv) {
+  const n = lv === 0 || (lv === 1 && round < 3) ? 5 : 6, k = n;
   let p = []; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) p.push(r * n + (r % 2 ? n - 1 - c : c));
   for (let t = 0; t < n * n * 12; t++) {
     if (Math.random() < 0.5) p.reverse();
@@ -242,7 +245,7 @@ function genWires(round) {
   }
   const len = Array(k).fill(3); for (let left = n * n - 3 * k; left > 0; left--) len[ri(0, k - 1)]++;
   let at = 0; const sol = len.map((l) => p.slice(at, (at += l)));
-  if (sol.some((s) => nb(s[0], n).includes(s[s.length - 1]))) return genWires(round);   // 바로 붙은 단자는 싱거워서 제외
+  if (sol.some((s) => nb(s[0], n).includes(s[s.length - 1]))) return genWires(round, lv);   // 바로 붙은 단자는 싱거워서 제외
   return { q: { n, ends: sol.map((s) => [s[0], s[s.length - 1]]) }, key: { sol } };
 }
 export function wiresOk(q, paths) {
@@ -271,7 +274,7 @@ export const RACE = {
   recall: race({ rounds: 5, ms: 30000, gen: genRecall, submit: recallSubmit }),
   heavier: race({ rounds: 10, ms: 12000, gen: genHeavier, submit: choiceSubmit }),
   chosung: race({ rounds: 8, ms: 30000, gen: genCho, submit: choSubmit,
-    extra: (st) => ({ hint: st.phase === "play" && Date.now() - st.t0 >= 14900 ? st.key.w[0] : null }) }),
+    extra: (st) => ({ hint: st.phase === "play" && Date.now() - st.t0 >= st.clock / 2 - 100 ? st.key.w[0] : null }) }),
   ranch: race({ rounds: 4, ms: 90000, gen: genRanch, submit: ranchSubmit, finish: ranchFinish }),
   wires: race({ rounds: 4, ms: 120000, gen: genWires, submit: (st, me, a, sp) => (wiresOk(st.q, a.paths) ? { done: true, pts: good(sp), fb: { ok: true } } : "아직 완성되지 않았어요") }),
 };

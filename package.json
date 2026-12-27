@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node test/puzzle.test.js && node test/brain.test.js"
+    "test": "node test/puzzle.test.js && node test/brain.test.js && node test/brain.fuzz.test.js"
   },
   "devDependencies": { "wrangler": "^4" }
 }
