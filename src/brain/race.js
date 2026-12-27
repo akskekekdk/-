@@ -9,7 +9,7 @@ const TIME = [1.4, 1, 0.75];          // 난이도별 제한시간 배율 (쉬�
 function race({ rounds, ms, gen, submit, late, finish, extra }) {
   const limit = (st) => Math.round(ms * TIME[st.lv ?? 1]);
   const start = (st) => {
-    const g = gen(st.round, st.lv ?? 1);
+    const g = gen(st.round, st.lv ?? 1, (st.used ||= []));   // used: 이 판에 이미 나온 문제
     st.q = g.q; st.key = g.key; st.pre = g.pre || null;
     st.p = st.scores.map(() => ({ done: false, pts: 0, fb: [] }));
     if (g.pre) phase(st, "pre", g.preMs); else phase(st, "play", limit(st));
@@ -101,8 +101,10 @@ function genMirror(round, lv) {
 // 4. 깃발 감별사: [나라, 형태, 색...]
 const FLAGS = `독일 h 111 d00 fc0|네덜란드 h a22 fff 24a|러시아 h fff 03a d22|헝가리 h c33 fff 475|불가리아 h fff 096 d21|에스토니아 h 07c 111 fff|리투아니아 h fb1 064 c12|오스트리아 h e23 fff e23|아르메니아 h d01 03a fa0|가봉 h 094 fd1 37c|시에라리온 h 1b3 fff 07c|예멘 h c12 fff 111|볼리비아 h d21 fe0 073|우크라이나 h 05b fd0|폴란드 h fff d14|인도네시아 h e01 fff|태국 h a12 fff 227 227 fff a12|콜롬비아 h fd1 fd1 038 c12|모리셔스 h e23 126 fd0 0a5|라트비아 h 913 913 fff 913 913|프랑스 v 025 fff e23|이탈리아 v 094 fff c23|아일랜드 v 196 fff f83|벨기에 v 111 fd2 e23|루마니아 v 027 fd1 c12|페루 v d12 fff d12|나이지리아 v 085 fff 085|기니 v c12 fd1 096|말리 v 1b3 fd1 c12|코트디부아르 v f70 fff 096|스웨덴 x 06a fc0|덴마크 x c13 fff|핀란드 x fff 036|노르웨이 x b02 fff 025|아이슬란드 x 049 fff d12|일본 o fff b02|방글라데시 o 064 f43|팔라우 o 4ad fe0|스위스 p d00 fff`
   .split("|").map((s) => { const [name, k, ...c] = s.split(" "); return { name, f: { k, c } }; });
-function genFlags(round, lv) {
-  const t = pick(FLAGS), same = shuffle(FLAGS.filter((x) => x !== t && x.f.k === t.f.k)), rest = shuffle(FLAGS.filter((x) => x !== t && x.f.k !== t.f.k));
+function genFlags(round, lv, used) {
+  const t = pick(FLAGS.filter((x) => !used.includes(x.name)));
+  used.push(t.name);
+  const same = shuffle(FLAGS.filter((x) => x !== t && x.f.k === t.f.k)), rest = shuffle(FLAGS.filter((x) => x !== t && x.f.k !== t.f.k));
   const opts = shuffle([t, ...(lv ? [...same, ...rest] : rest).slice(0, 3)]), byName = round % 2 === 0;
   return { q: byName ? { name: t.name, flags: opts.map((o) => o.f) } : { flag: t.f, names: opts.map((o) => o.name) }, key: { i: opts.indexOf(t), name: t.name } };
 }
@@ -183,7 +185,7 @@ const WORDS = { 음식: "김치찌개 비빔밥 떡볶이 삼겹살 냉면 칼�
 const CHO = [..."ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"];
 export const chosung = (w) => [...w].map((x) => CHO[Math.floor((x.charCodeAt(0) - 0xac00) / 588)]).join("");
 const ALLW = Object.entries(WORDS).flatMap(([cat, s]) => s.split(" ").map((w) => ({ cat, w })));
-const genCho = () => { const x = pick(ALLW); return { q: { cat: x.cat, cho: chosung(x.w) }, key: { w: x.w } }; };
+const genCho = (round, lv, used) => { const x = pick(ALLW.filter((w) => !used.includes(w.w))); used.push(x.w); return { q: { cat: x.cat, cho: chosung(x.w) }, key: { w: x.w } }; };
 const choSubmit = (st, me, a, sp) => {
   const w = String(a.w ?? "").replace(/\s/g, "").slice(0, 12); if (!w) return "단어를 입력해 주세요";
   const same = ALLW.some((x) => x.w === w && x.cat === st.q.cat && chosung(w) === st.q.cho);   // 같은 분류에 초성이 같은 단어도 인정

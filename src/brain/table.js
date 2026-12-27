@@ -49,7 +49,7 @@ const nerve = simul({
   valid: (st, i, x) => x === 0 || x === 1,   // 1 계속, 0 멈춤
   resolve(st) {
     const out = st.ch.flatMap((x, i) => (x === 0 && st.inn[i] ? [i] : []));
-    for (const i of out) { st.got[i] = st.pot + (out.length === 1 ? 5 : 0); st.scores[i] += st.got[i]; st.inn[i] = false; }
+    for (const i of out) { st.got[i] = st.pot + (out.length === 1 && st.pot ? 5 : 0); st.scores[i] += st.got[i]; st.inn[i] = false; }
     st.dice = null; st.bust = false;
     if (st.inn.some(Boolean)) {
       st.dice = [ri(1, 6), ri(1, 6)];
