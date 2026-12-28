@@ -12,3 +12,9 @@ for (let n = 0; n < 300; n++) {
   objs += orig.fg.length;
 }
 console.log("ok", Date.now() - t0, "ms", "avg objects", Math.round(objs / 300), JSON.stringify(kinds), JSON.stringify(tpls));
+// 출제 목록: 브라우저로 확인해 둔 문제만 나온다. 그림이나 생성기를 고쳤으면 node tools/seeds.mjs 로 다시 골라야 한다
+import { SEEDS, FINGERPRINT } from "../src/spotseeds.js"; import { fingerprint } from "../tools/seeds.mjs"; import { pickRound } from "../src/jan.js";
+if (fingerprint() !== FINGERPRINT) throw new Error("그림이나 생성기가 바뀜 → node tools/seeds.mjs 를 다시 실행해야 한다");
+for (const [n, a] of Object.entries(SEEDS)) { if (a.length < 100 || new Set(a).size !== a.length) throw new Error(n + " 문제 수 " + a.length); for (const s of a) { const g = generateRound(s); if (g.orig.cells[0].tpl !== n || g.diffs.length !== NDIFF) throw new Error("문제가 달라짐 " + s); } }
+const used = []; let prev = ""; for (let i = 0; i < 1000; i++) { const g = pickRound(used), t = g.orig.cells[0].tpl; if (t === prev) throw new Error("같은 장면 연속"); if (new Set(used).size !== used.length || used.length > 200) throw new Error("최근 문제 반복"); prev = t; }
+console.log("출제 목록 ok", Object.values(SEEDS).map((a) => a.length).join());

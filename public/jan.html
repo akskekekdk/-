@@ -398,14 +398,23 @@ setInterval(render, 90);
 
 /* ---------- 클릭(틀린 곳 찾기) ---------- */
 let lastClickPt = { x: 0, y: 0 };
+// 손가락은 화면을 밀거나 벌리는 동작일 수 있으므로, 제자리에서 뗐을 때만 누른 것으로 본다(마우스는 누르는 즉시)
+let touch = null;
 cv.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse") { if (e.button === 0) press(e); return; }
+  touch = e.isPrimary ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+});
+cv.addEventListener("pointermove", (e) => { if (touch?.id === e.pointerId && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > 12) touch = null; });
+cv.addEventListener("pointercancel", () => { touch = null; });
+cv.addEventListener("pointerup", (e) => { if (touch?.id === e.pointerId) press({ clientX: touch.x, clientY: touch.y }); touch = null; });
+function press(e) {
   if (phaseOf() !== "find" || sceneKind !== "mod" || isCovered()) return;
   const now = Date.now(); if (now - lastClick < 150) return; lastClick = now;
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
   lastClickPt = { x, y };
   send({ t: "click", x, y });
-});
+}
 $("#zoom").onclick = () => { const z = $("#cvWrap").classList.toggle("zoomed"); $("#zoom").textContent = z ? "🔍 축소" : "🔍 확대"; setTimeout(sizeCanvas, 50); };
 $("#vMod").onclick = () => { view = "mod"; dirty = true; onState(); };
 $("#vOrig").onclick = () => { view = "orig"; dirty = true; onState(); };

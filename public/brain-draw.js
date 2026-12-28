@@ -86,17 +86,17 @@ function drawWires(el, v, c, open, rv, msg) {
     p.push(i); paint();
   };
   let px = null;
-  svg.onpointerdown = (e) => { const i = at(e); if (i < 0) return; e.preventDefault(); svg.setPointerCapture(e.pointerId); L.kc = null; px = [e.clientX, e.clientY]; down(i); };
+  svg.onpointerdown = (e) => { if (!e.isPrimary) return; const i = at(e); if (i < 0) return; e.preventDefault(); svg.setPointerCapture(e.pointerId); L.kc = null; px = [e.clientX, e.clientY]; down(i); };
   // 빠르게 움직이면 중간 칸의 신호가 빠지므로 지나온 길을 촘촘히 채운다
-  svg.onpointermove = (e) => { if (cur < 0 || !px) return; const [x, y] = px, dx = e.clientX - x, dy = e.clientY - y, m = Math.ceil(Math.hypot(dx, dy) / 8) || 1; for (let t = 1; t <= m; t++) step(at({ clientX: x + (dx * t) / m, clientY: y + (dy * t) / m })); px = [e.clientX, e.clientY]; };
+  svg.onpointermove = (e) => { if (cur < 0 || !px || !e.isPrimary) return; const [x, y] = px, dx = e.clientX - x, dy = e.clientY - y, m = Math.ceil(Math.hypot(dx, dy) / 8) || 1; for (let t = 1; t <= m; t++) step(at({ clientX: x + (dx * t) / m, clientY: y + (dy * t) / m })); px = [e.clientX, e.clientY]; };
   svg.onkeydown = (e) => {
     const go = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!go && e.key !== " " && e.key !== "Enter") return; e.preventDefault(); L.kc ??= 0;
     if (go) { const x = (L.kc % n) + go[0], y = Math.floor(L.kc / n) + go[1]; if (x < 0 || y < 0 || x >= n || y >= n) return; L.kc = y * n + x; step(L.kc); paint(); }
     else if (L.grab) { L.grab = false; up(); paint(); } else { down(L.kc); L.grab = cur >= 0; paint(); }
   };
   svg.onfocus = () => { if (svg.matches(":focus-visible")) { L.kc ??= 0; paint(); } };
-  const up = svg.onpointerup = svg.onpointercancel = () => {
-    if (cur < 0) return; cur = -1;
+  const up = svg.onpointerup = svg.onpointercancel = (e) => {
+    if (cur < 0 || e?.isPrimary === false) return; cur = -1;
     if (paths.reduce((s, p) => s + p.length, 0) === n * n && paths.every((p, k) => ends[k].every((x) => p.includes(x)))) c.act({ paths });
   };
   el.querySelector("#clr").onclick = () => { L.paths = ends.map(() => []); L.grab = false; c.redraw(); };

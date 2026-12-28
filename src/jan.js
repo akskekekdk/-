@@ -1,4 +1,5 @@
 import { generateRound, NDIFF } from "./spotgen.js";
+import { SEEDS } from "./spotseeds.js";
 import { str, cleanName, cleanId, newPub, forMe } from "./text.js";
 
 const MAX_PLAYERS = 40;
@@ -7,6 +8,15 @@ const FIND_MS = 60000;   // 찾는 시간 1분
 const HIT_TOL = 12;
 
 const log = (ev, o = {}) => console.log(JSON.stringify({ ev: "jan." + ev, ...o }));
+
+// 10곳이 모두 눈에 보이는 것을 확인해 둔 문제(tools/seeds.mjs) 가운데 최근에 나오지 않은 것을 고른다. 직전과 다른 장면을 쓴다
+export function pickRound(used) {
+  const last = sceneOf(used.at(-1)), names = Object.keys(SEEDS).filter((n) => n !== last), list = SEEDS[names[Math.floor(Math.random() * names.length)]].filter((x) => !used.includes(x));
+  const seed = list[Math.floor(Math.random() * list.length)];
+  used.push(seed); if (used.length > 200) used.shift();
+  return generateRound(seed);
+}
+const sceneOf = (seed) => Object.keys(SEEDS).find((n) => SEEDS[n].includes(seed));
 
 // 1월 방: 관리자가 비밀번호로 열면 입장 가능. 틀린그림찾기 라운드를 진행하고 점수를 누적한다.
 export class Jan {
@@ -175,7 +185,7 @@ export class Jan {
 
   startRound() {
     const s = this.s;
-    const g = generateRound();
+    const g = pickRound(s.used ||= []);
     s.round++; s.phase = "memorize"; s.orig = g.orig; s.mod = g.mod; s.diffs = g.diffs;
     s.endsAt = Date.now() + this.memMs; s.findStart = 0; s.paused = false; s.scored = s.scoreOn; this.af.clear();
     for (const [id, p] of this.players) {

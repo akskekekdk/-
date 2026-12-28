@@ -766,7 +766,8 @@ function hintAt(ev) {
 }
 cv.addEventListener("pointermove", (ev) => { if (hintPick && puzzle) { hintHover = hintAt(ev); draw(); } });
 cv.addEventListener("pointerdown", (ev) => {
-  if (!puzzle || st?.phase !== "playing" || locked()) return;
+  if (!ev.isPrimary || !puzzle || st?.phase !== "playing" || locked()) return;     // 두 번째 손가락은 무시한다
+  if (drag) endDrag();
   if (hintPick) { ev.preventDefault(); const b = hintAt(ev); hintHover = b; send({ t: "hint", r: b.r, c: b.c }); return; }
   const rect = cv.getBoundingClientRect();
   const id = hit(ev.clientX - rect.left, ev.clientY - rect.top, 0.6);
@@ -775,13 +776,13 @@ cv.addEventListener("pointerdown", (ev) => {
   const t = ev.button === 2 ? "mark" : tool;
   const cur = marks[id] || 0;
   const act = t === "erase" ? "del" : t === "mark" ? (cur === 2 ? "del" : "set2") : (cur === 1 ? "del" : "set1");
-  drag = { act, stroke: [], last: id };
+  drag = { act, stroke: [], last: id, pid: ev.pointerId };
   cv.setPointerCapture(ev.pointerId);
   applyAct(id, act, drag.stroke);
   changed(true);
 });
 cv.addEventListener("pointermove", (ev) => {
-  if (!drag) return;
+  if (!drag || ev.pointerId !== drag.pid) return;
   const rect = cv.getBoundingClientRect();
   const id = hit(ev.clientX - rect.left, ev.clientY - rect.top, 0.4);
   if (id == null || id === drag.last) return;
@@ -789,8 +790,7 @@ cv.addEventListener("pointermove", (ev) => {
   if (applyAct(id, drag.act, drag.stroke)) changed(true);
 });
 const endDrag = () => { if (drag?.stroke.length) { undoStack.push(drag.stroke); redoStack.length = 0; $("#tUndo").disabled = false; saveLocal(); dbg("stroke", { segs: drag.stroke.length, marks: mcount() }); } drag = null; };
-cv.addEventListener("pointerup", endDrag);
-cv.addEventListener("pointercancel", endDrag);
+for (const t of ["pointerup", "pointercancel"]) cv.addEventListener(t, (ev) => { if (ev.pointerId === drag?.pid) endDrag(); });
 cv.addEventListener("contextmenu", (e) => e.preventDefault());
 
 setInterval(() => {
