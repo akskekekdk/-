@@ -69,6 +69,7 @@ function connect() {
   const mine = room, w = (ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws-brain?room=${mine}`));
   w.onopen = () => w.send(JSON.stringify({ t: "join", id: pid, name: $("#name").value.trim() }));
   w.onmessage = (e) => {
+    if (w !== ws) return;                        // 떠난 방의 늦은 소식은 버린다
     const m = JSON.parse(e.data); heard = Date.now(); if (m.t !== "pong") busy = 0;
     if (m.t === "err") toast(m.msg);
     else if (m.t === "closed") { room = null; toast("열려 있지 않은 방이에요. 관리자가 방을 만들어야 들어갈 수 있어요."); home(); }
@@ -107,8 +108,8 @@ function render() {
   if (st.phase !== shown) { shown = st.phase; scrollTo(0, 0); } if (st.phase !== "over") best = {};
   if (key !== Lkey) { Lkey = key; L = {}; }
   const el = $("#stage");
-  if (st.phase === "lobby") { page = { page: 0 }; return lobby(el, g); }
-  if (st.phase === "intro") return intro(el, g);
+  if (st.phase === "lobby") { page = { page: 0 }; return keepFocus(el, () => lobby(el, g)); }
+  if (st.phase === "intro") return keepFocus(el, () => intro(el, g));
   if (st.phase === "count") { el.innerHTML = '<p class="mut">곧 시작합니다</p><p id="cnt" aria-live="assertive"></p>'; return; }
   el.classList.add("fresh"); redraw(); el.offsetWidth; setTimeout(() => el.classList.remove("fresh"), 700);
 }
@@ -131,16 +132,20 @@ function intro(el, g) {
   $("#gready").innerHTML = `${me ? `<button id="rdy" class="acc" ${me.ready ? "disabled" : ""}>${me.ready ? "준비 완료! 기다리는 중…" : "규칙을 이해했어요 · 준비 완료"}</button>` : '<p class="mut">관전 중입니다.</p>'}<p class="mut">${left ? `${left}명이 아직 읽고 있어요. 시간이 다 되면 자동으로 시작합니다.` : ""}</p>${st.host && left && me?.ready ? '<button id="force">기다리지 않고 시작</button>' : ""}`;
   if ($("#rdy")) $("#rdy").onclick = () => send({ t: "ready" }); if ($("#force")) $("#force").onclick = () => send({ t: "go" });
 }
-function redraw() {
-  if (!st?.v) return;
-  const el = $("#stage"), seat = st.seat, v = st.v, act0 = el.contains(document.activeElement) ? document.activeElement : null;
+// 다시 그린 뒤에도 키보드 초점과 커서를 제자리에 둔다
+function keepFocus(el, draw) {
+  const act0 = el.contains(document.activeElement) ? document.activeElement : null;
   const d = act0 && Object.entries(act0.dataset)[0], find = act0 && (act0.id ? "#" + act0.id : d ? `[data-${d[0]}="${CSS.escape(d[1])}"]` : act0.tagName === "svg" ? "svg[tabindex]" : ""), caret = act0?.type === "text" ? [act0.selectionStart, act0.selectionEnd] : null;
+  draw();
+  if (act0 && !el.contains(document.activeElement)) {
+    const to = find && el.querySelector(find); if (to && !to.disabled) { to.focus({ preventScroll: true }); if (caret && to.type === "text") to.setSelectionRange(...caret); } else el.focus({ preventScroll: true });
+  }
+}
+function redraw() { if (st?.v) keepFocus($("#stage"), () => paint($("#stage"), st.seat, st.v)); }
+function paint(el, seat, v) {
   const name = (i) => (i === seat ? "나" : esc(st.players[i].name));
   DRAW[st.game](el, v, { L, act, seat, name, redraw, toast, over: st.phase === "over", n: st.players.length, can: st.phase === "play" && seat >= 0 });
   if (st.phase === "over") over(el); else if (seat < 0) el.insertAdjacentHTML("afterbegin", '<p class="mut">관전 중입니다. 다음 판부터 참여할 수 있어요.</p>');
-  if (act0 && !el.contains(document.activeElement)) {      // 다시 그린 뒤에도 키보드 초점과 커서를 제자리에 둔다
-    const to = find && el.querySelector(find); if (to && !to.disabled) { to.focus({ preventScroll: true }); if (caret && to.type === "text") to.setSelectionRange(...caret); } else el.focus({ preventScroll: true });
-  }
 }
 function lobby(el, g) {
   const n = st.players.length, bots = Math.max(0, g.min - n);

@@ -153,7 +153,7 @@ canvas{border-radius:2px}
     <div id="side">
       <div id="adm">
         <div class="r"><b>관리자</b> <span class="st" id="admSt"></span></div>
-        <div class="r"><button id="aOpen"></button> <span class="st">총 라운드</span><input id="aTotal" type="number" min="1" max="30"><button id="aCfg">적용</button></div>
+        <div class="r"><button id="aOpen"></button> <span class="st">총 라운드</span><input id="aTotal" aria-label="총 라운드 수" type="number" min="1" max="30"><button id="aCfg">적용</button></div>
         <div class="r"><button id="aStart" class="acc">라운드 시작</button><button id="aSkip">건너뛰기</button><button id="aAbort">중단</button></div>
         <div class="r"><button id="aPause">⏸ 일시정지</button><button id="aPeek">정답지 보기</button></div>
         <div class="r"><button id="aRedo">라운드 다시</button><button id="aScore"></button></div>
@@ -167,6 +167,7 @@ canvas{border-radius:2px}
 <div id="dlg"><div class="box"><p id="dlgTxt"></p><div style="display:flex;gap:8px;justify-content:center"><button id="dlgNo">취소</button><button id="dlgYes" class="acc">확인</button></div></div></div>
 <div id="ver"></div>
 
+<script src="/store.js"></script>
 <script src="/art/manifest.js"></script>
 <script>
 "use strict";
@@ -453,7 +454,7 @@ $("#enter").onclick = () => {
 };
 $("#name").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#enter").click(); });
 $("#adminBtn").onclick = () => {
-  $("#dlgTxt").innerHTML = "관리자 비밀번호<br><br><input id=\"pwIn\" type=\"password\" inputmode=\"numeric\" maxlength=\"20\" autocomplete=\"off\">";
+  $("#dlgTxt").innerHTML = "관리자 비밀번호<br><br><input id=\"pwIn\" aria-label=\"관리자 비밀번호\" type=\"password\" inputmode=\"numeric\" maxlength=\"20\" autocomplete=\"off\">";
   $("#dlgYes").textContent = "확인"; $("#dlg").style.display = "flex";
   const pw = $("#pwIn"); pw.focus();
   const done = (ok) => {

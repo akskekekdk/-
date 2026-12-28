@@ -220,9 +220,10 @@ canvas{border-radius:2px}
 <div id="dlg"><div class="box"><p id="dlgMsg"></p><div class="btns"><button id="dlgNo">취소</button><button id="dlgYes" class="acc">확인</button></div></div></div>
 <div id="ver"></div>
 <button id="logBtn" title="디버그 기록 보기">로그</button>
-<div id="logDlg"><div class="box wide"><b>디버그 기록</b><textarea id="logText" readonly spellcheck="false"></textarea><div class="btns"><button id="logCopy">복사</button><button id="logClear">지우기</button><button id="logClose" class="acc">닫기</button></div></div></div>
+<div id="logDlg"><div class="box wide"><b>디버그 기록</b><textarea id="logText" aria-label="디버그 기록" readonly spellcheck="false"></textarea><div class="btns"><button id="logCopy">복사</button><button id="logClear">지우기</button><button id="logClose" class="acc">닫기</button></div></div></div>
 <div id="cover"><img src="/cover.png" alt=""></div>
 
+<script src="/store.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 // ---- debug log (kept in localStorage; open it with the "로그" button) ----
