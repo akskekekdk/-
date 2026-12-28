@@ -6,6 +6,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test:ui": "node test/brain.ui.test.js",
+    "test:pages": "node test/pages.test.js",
     "test:site": "node test/site.test.js",
     "test": "node test/puzzle.test.js && node test/brain.test.js && node test/brain.room.test.js && node test/brain.rules.test.js && node test/brain.leak.test.js && node test/room.test.js && node test/jan.test.js && node test/brain.fuzz.test.js"
   },

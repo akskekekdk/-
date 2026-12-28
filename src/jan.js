@@ -51,6 +51,7 @@ export class Jan {
       let m;
       try { m = JSON.parse(ev.data); } catch { return; }
       if (!m || typeof m !== "object") return;
+      if (m.t === "ping") { send({ t: "pong" }); return; }
       if (m.t === "admin") { this.tryAdmin(server, m.pw); return; }
       if (this.admins.has(server)) { this.adminMsg(server, m); return; }
       if (!me) {
@@ -340,8 +341,11 @@ export class Jan {
     for (const w of this.admins) { try { w.send(msg); } catch {} }
   }
 
+  // 내가 찾은 곳: 새로고침해도 동그라미를 다시 그릴 수 있게 위치도 함께 보낸다
+  mineMsg(found, wrong) { return { t: "mine", round: this.s.round, found, wrong, hits: this.s.diffs ? found.map((i) => this.s.diffs[i].regions) : [] }; }
+
   sendMine(p) {
-    try { p.ws?.send(JSON.stringify({ t: "mine", round: this.s.round, found: p.cur.found, wrong: p.cur.wrong })); } catch {}
+    try { p.ws?.send(JSON.stringify(this.mineMsg(p.cur.found, p.cur.wrong))); } catch {}
   }
 
   sendPhaseData(ws, p) {
@@ -350,8 +354,8 @@ export class Jan {
     else if (s.phase === "find" && s.mod) send({ t: "scene", round: s.round, kind: "mod", scene: s.mod });
     else if ((s.phase === "result" || s.phase === "final") && s.mod) send({ t: "reveal", round: s.round, orig: s.orig, mod: s.mod, diffs: s.diffs });
     else send({ t: "scene", round: s.round, kind: "none" });
-    if (p) send({ t: "mine", round: s.round, found: p.cur.found, wrong: p.cur.wrong });
-    else if (s.phase === "find") send({ t: "mine", round: s.round, found: [...this.af], wrong: 0 });
+    if (p) send(this.mineMsg(p.cur.found, p.cur.wrong));
+    else if (s.phase === "find") send(this.mineMsg([...this.af], 0));
   }
 
   broadcast() {

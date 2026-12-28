@@ -120,6 +120,8 @@ canvas{border-radius:2px}
 .pl.me{background:#1b1a12;box-shadow:none;border-left-color:var(--acc)}
 #phase{letter-spacing:1px}
 #adm{background:#0c1014}
+/* 눕힌 폰: 그림과 명단을 나란히 두고 그림이 한 화면에 들어오게 한다 */
+@media(max-height:500px) and (orientation:landscape){#body{flex-direction:row}#side{width:190px;height:auto;border-top:0;border-left:1px solid #202730;overflow:auto}#top{padding:4px 10px}#stageBox{padding:4px 8px;gap:3px}#cvBox{max-width:calc((100dvh - 84px) * 1.5)}#veil{padding:8px;line-height:1.4}}
 </style>
 </head>
 <body oncontextmenu="return false" ondragstart="return false">
@@ -183,22 +185,28 @@ let peeking = false, adm = null, dirty = true, closed = false, retry = 0, lastCl
 
 /* ---------- 연결 ---------- */
 function connect() {
-  closed = false;
-  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws-jan");
+  closed = false; heard = Date.now();
+  const w = ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws-jan");
   ws.onopen = () => {
     retry = 0;
-    if (isAdmin) ws.send(JSON.stringify({ t: "admin", pw: adminPw }));
-    else ws.send(JSON.stringify({ t: "join", id: pid, name: nick }));
+    if (isAdmin) w.send(JSON.stringify({ t: "admin", pw: adminPw }));
+    else w.send(JSON.stringify({ t: "join", id: pid, name: nick }));
   };
-  ws.onmessage = (e) => onMsg(JSON.parse(e.data));
+  ws.onmessage = (e) => { if (w !== ws) return; heard = Date.now(); onMsg(JSON.parse(e.data)); };
   ws.onclose = (e) => {
-    if (closed) return;
+    if (closed || w !== ws) return;          // 이미 새 연결로 바뀌었으면 옛 연결의 종료는 무시한다
     if (e.reason === "replaced") { ask("다른 화면(탭)에서 접속해서 이 화면은 끊겼어요.\n다시 접속할까요?").then((y) => { if (y) connect(); else leave(); }); return; }
     if (e.reason === "full" || e.reason === "closed") return;
     $("#hint").textContent = "연결이 끊겼어요. 다시 연결 중…";
-    setTimeout(() => { if (!closed) connect(); }, Math.min(5000, 800 + retry++ * 600));
+    setTimeout(() => { if (!closed && w === ws) connect(); }, Math.min(5000, 800 + retry++ * 600));
   };
 }
+// 끊겼다는 신호 없이 멈춘 연결(와이파이 전환 등)도 알아채고 다시 붙는다
+let heard = 0;
+const relink = () => { const w = ws; $("#hint").textContent = "연결이 끊겼어요. 다시 연결 중…"; connect(); try { w.close(); } catch {} };
+setInterval(() => { if (closed || !ws || ws.readyState > 1) return; const q = Date.now() - heard; if (q > 30000) relink(); else if (q > 14000) send({ t: "ping" }); }, 5000);
+const wake = () => { if (closed || !ws || document.hidden || Date.now() - heard < 5000) return; const w = ws, t = heard; send({ t: "ping" }); setTimeout(() => { if (!closed && w === ws && heard === t && w.readyState < 2) relink(); }, 4000); };
+document.addEventListener("visibilitychange", wake); addEventListener("online", wake);
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function leave() {
   closed = true; try { ws.close(); } catch {}
@@ -232,7 +240,7 @@ function onMsg(m) {
     view = "mod"; dirty = true; onState(); return;
   }
   if (m.t === "reveal") { peeking = !!m.peek; reveal = m; scene = null; sceneKind = "reveal"; view = "mod"; sceneRound = m.round; dirty = true; onState(); return; }
-  if (m.t === "mine") { mine = { found: m.found.slice(), wrong: m.wrong }; sceneRound = m.round; dirty = true; onState(); return; }
+  if (m.t === "mine") { mine = { found: m.found.slice(), wrong: m.wrong }; sceneRound = m.round; hitRegions = (m.hits || []).flatMap((rs, i) => rs.map((g) => ({ ...g, n: i + 1 }))); dirty = true; onState(); return; }
   if (m.t === "hit") { mine.found.push(m.idx); hitRegions.push(...m.regions.map((g) => ({ ...g, n: mine.found.length }))); fx.push({ k: "ok", x: m.regions[0].x, y: m.regions[0].y, t: performance.now() }); dirty = true; onState(); return; }
   if (m.t === "miss") { mine.wrong = m.wrong; fx.push({ k: "bad", x: lastClickPt.x, y: lastClickPt.y, t: performance.now() }); dirty = true; onState(); return; }
 }

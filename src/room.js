@@ -110,6 +110,7 @@ export class Room extends DurableObject {
       let m;
       try { m = JSON.parse(ev.data); } catch { return; }
       if (!m || typeof m !== "object") return;
+      if (m.t === "ping") { try { server.send('{"t":"pong"}'); } catch {} return; }
       if (!me) {
         if (m.t !== "join") return;
         const id = cleanId(m.id);
