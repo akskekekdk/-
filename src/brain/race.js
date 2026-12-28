@@ -29,6 +29,7 @@ function race({ rounds, ms, gen, submit, late, finish, extra }) {
     act(st, i, a) {
       const me = st.p[i];
       if (st.phase !== "play" || me.done) return "지금은 낼 수 없어요";
+      if (me.fb.length >= 200) return "너무 많이 냈어요";
       const speed = Math.max(0, 1 - (Date.now() - st.t0) / limit(st));
       const r = submit(st, me, a, speed);
       if (typeof r === "string") return r;

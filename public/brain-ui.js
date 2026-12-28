@@ -152,7 +152,7 @@ function lobby(el, g) {
   const vs = g.kind !== "race";
   el.innerHTML = `<div class="hero"><span class="gi">${g.icon}</span><h2>${g.name}</h2><p>${g.desc}</p><p class="mut">${KINDS[g.kind]} · ${players(g)}</p></div>
   <div class="codebox"><span class="mut">방 코드</span><b>${esc(room)}</b><button id="inv">초대 링크</button></div>${n > g.max ? `<p class="mut">먼저 들어온 ${g.max}명이 참여하고 나머지는 관전합니다.</p>` : ""}
-  <div class="lv" role="group" aria-label="난이도">${LEVEL.map((x, i) => `<button data-lv="${i}" class="${st.level === i ? "on" : ""}" aria-pressed="${st.level === i}" ${st.host ? "" : "disabled"}>${x}</button>`).join("")}</div><p class="mut">${vs ? "난이도는 컴퓨터 상대의 실력입니다." : "난이도에 따라 문제와 제한시간이 달라집니다."}</p>
+  <div class="lv" role="group" aria-label="난이도">${LEVEL.map((x, i) => `<button data-lv="${i}" class="${st.level === i ? "on" : ""}" aria-pressed="${st.level === i}" ${st.host ? "" : "disabled"}>${x}</button>`).join("")}</div><p class="mut">${vs ? "난이도는 컴퓨터 상대의 실력입니다." : "난이도에 따라 제한시간이 달라지고, 문제도 어려워지는 게임이 많습니다."}</p>
   ${st.host ? `<button id="go" class="acc">${bots ? `컴퓨터 ${bots}명과 시작` : "시작"}</button><p class="mut">시작하면 규칙 설명이 먼저 나옵니다.</p><div class="row c"><label for="sel" class="mut">다른 게임</label><select id="sel">${GAMES.map((x) => `<option value="${x.id}" ${x === g ? "selected" : ""}>${x.name}</option>`).join("")}</select></div>` : '<p class="mut">방장이 시작하기를 기다리고 있어요.</p>'}`;
   $("#inv").onclick = () => $("#link").click();
   if (st.host) { $("#go").onclick = () => send({ t: "start" }); $("#sel").onchange = (e) => send({ t: "pick", game: e.target.value }); el.querySelectorAll("[data-lv]").forEach((b) => (b.onclick = () => send({ t: "level", level: +b.dataset.lv }))); }

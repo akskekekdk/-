@@ -40,7 +40,13 @@ const auction = simul({
   advance: (st) => ++st.round > 13,
   view: (st, i) => ({ rounds: 13, prize: st.prizes[Math.min(12, st.round - 1)], hand: st.hands[i] || [], win: st.phase === "reveal" ? st.win : null, hands: st.hands }),
   bot(st, i) {
-    if (st.lv === 0 && Math.random() < 0.5) return st.hands[i][ri(0, st.hands[i].length - 1)]; const p = st.prizes[st.round - 1] + ri(-2, 2); return [...st.hands[i]].sort((a, b) => Math.abs(a - p) - Math.abs(b - p))[0]; },
+    if (st.lv === 2) {              // 어려움: 공개된 남은 카드로 상대의 입찰을 그려 보고, 이길 확률과 카드값을 저울질한다
+      const prize = st.prizes[st.round - 1], near = (h) => { const p = prize + ri(-2, 2); return [...h].sort((a, b) => Math.abs(a - p) - Math.abs(b - p))[0]; };
+      const foes = st.hands.filter((_, k) => k !== i), sims = Array.from({ length: 60 }, () => foes.map(near));
+      const wins = (c) => sims.filter((s) => { const all = [...s, c]; return !s.includes(c) && !s.some((x) => x > c && all.filter((y) => y === x).length === 1); }).length / sims.length;
+      return [...st.hands[i]].map((c) => [c, wins(c) * prize - 0.45 * c + Math.random() * 0.5]).sort((a, b) => b[1] - a[1])[0][0];
+    }
+    if (st.lv === 0 && Math.random() < 0.8) return st.hands[i][ri(0, st.hands[i].length - 1)]; const p = st.prizes[st.round - 1] + ri(-2, 2); return [...st.hands[i]].sort((a, b) => Math.abs(a - p) - Math.abs(b - p))[0]; },
 });
 const nerve = simul({
   ms: 20000, revealMs: 3500,
@@ -61,7 +67,15 @@ const nerve = simul({
     return false;
   },
   view: (st) => ({ rounds: 5, pot: st.pot, inn: st.inn, dice: st.dice, bust: st.bust, got: st.got }),
-  bot: (st) => (st.pot === 0 || Math.random() > (st.pot - 6) / 28 ? 1 : 0),
+  bot(st, i) {
+    if (st.pot === 0) return 1;
+    if (st.lv === 0) return Math.random() < 0.88 ? 1 : 0;      // 쉬움: 욕심을 부리다 꽝을 자주 맞는다
+    if (st.lv === 2) {              // 어려움: 기대값과 점수 차로 정한 선까지 굴린다(여러 값을 대전시켜 가장 많이 이긴 값)
+      const gap = Math.max(...st.scores.filter((_, k) => k !== i)) - st.scores[i];
+      return (st.round === 5 ? st.pot <= gap : st.pot < 22 + 0.4 * gap) ? 1 : 0;
+    }
+    return Math.random() < 0.72 ? 1 : 0;
+  },
 });
 const vault = simul({
   ms: 30000,
@@ -73,7 +87,16 @@ const vault = simul({
   },
   advance: (st) => ++st.round > 8,
   view: (st) => ({ rounds: 8, n: st.ch.length, last: st.last }),
-  bot: () => [0, 1, 2, 3, 3, 4, 4, 5][ri(0, 7)],
+  bot(st, i) {
+    const n = st.ch.length, h = st.hist;
+    if (st.lv === 0) return [2, 3, 3, 4, 4, 5][ri(0, 5)];      // 쉬움: 잘 믿고 많이 넣는다
+    if (st.lv === 2) {              // 어려움: 지난 라운드들로 남들이 넣을 양을 어림해 내 몫이 가장 큰 수를 고른다
+      const past = h.slice(-3), rest = past.length ? past.reduce((a, r) => a + r.ch.reduce((x, y, k) => x + (k === i ? 0 : y), 0), 0) / past.length : 2.5 * (n - 1);
+      const mine = (x) => { const sum = Math.floor(rest) + x; return 5 - x + (sum < n * 2 ? 0 : Math.floor((sum * 1.6) / n)); };
+      return [0, 1, 2, 3, 4, 5].sort((a, b) => mine(b) - mine(a) || a - b)[0];
+    }
+    return [0, 1, 2, 3, 3, 4, 4, 5][ri(0, 7)];
+  },
 });
 const alone = simul({
   ms: 25000,
@@ -82,7 +105,14 @@ const alone = simul({
   resolve(st) { st.gain = st.ch.map((x) => (st.ch.filter((y) => y === x).length === 1 ? x * (st.round === 8 ? 2 : 1) : 0)); st.gain.forEach((g, i) => { st.scores[i] += g; }); },
   advance: (st) => ++st.round > 8,
   view: (st) => ({ rounds: 8, gain: st.phase === "reveal" ? st.gain : null }),
-  bot: () => [1, 2, 3, 4, 5, 5, 6, 6, 7, 7, 8, 8][ri(0, 11)],
+  bot(st, i) {
+    if (st.lv === 0) return [1, 2, 2, 3, 3, 4, 4, 5, 6, 7][ri(0, 9)];      // 쉬움: 겹칠까 봐 작은 수를 자주 고른다
+    if (st.lv === 2) {              // 어려움: 상대마다 자주 고른 수를 세어, 겹치지 않을 확률 × 숫자가 큰 쪽을 고른다
+      const free = (x) => st.ch.reduce((p, _, k) => { if (k === i) return p; const c = st.hist.filter((r) => r.ch[k] === x).length; return p * (1 - (c + 0.05 * x) / (st.hist.length + 1.8)); }, 1);
+      return [1, 2, 3, 4, 5, 6, 7, 8].map((x) => [x, x * free(x) * (0.75 + Math.random() * 0.5)]).sort((a, b) => b[1] - a[1])[0][0];
+    }
+    return [1, 2, 3, 4, 5, 5, 6, 6, 7, 7, 8, 8][ri(0, 11)];
+  },
 });
 
 // ---- 차례대로 두는 게임 ----
@@ -118,10 +148,12 @@ const bluff = turns({
   view: (st, i) => ({ phase: st.phase, round: st.round, turn: st.turn, bid: st.bid, log: st.log || [], cnt: st.cnt, all: st.phase === "reveal" ? st.dice : null, dice: st.dice[i] || [], res: st.phase === "reveal" ? st.res : null }),
   bot(st, i) {
     const mine = st.dice[i], rest = st.dice.flat().length - mine.length, est = (f) => mine.filter((d) => d === f || d === 1).length + rest / 3;
-    if (st.lv === 2 && st.bid && st.bid.by !== i && st.dice.length) {   // 어려움: 상대 선언을 단서로 삼아 확률을 다시 잰다
-      const need = st.bid.q - mine.filter((d) => d === st.bid.f || d === 1).length;
-      if (need > rest) return { call: true };
-      if (need > 0 && tail(rest, need) * 1.35 < 0.42) return { call: true };
+    if (st.lv === 2) {   // 어려움: 앞 선언이 맞을 확률과 내가 올릴 선언이 맞을 확률을 견준다. 남이 부른 눈은 조금 더 많다고 본다
+      const have = (f) => mine.filter((d) => d === f || d === 1).length, heard = (f) => { const by = new Set(st.log.filter((x) => x.f === f && x.by !== i).map((x) => x.by)); return Math.min(rest, by.size * 0.7); };
+      const p = (q, f) => { const need = q - have(f) - heard(f); return need <= 0 ? 1 : q - have(f) > rest ? 0 : tail(rest, Math.ceil(need)) * (Math.ceil(need) - need) + tail(rest, Math.floor(need)) * (1 - Math.ceil(need) + need) || tail(rest, need); };
+      const max = rest + mine.length, opts = [2, 3, 4, 5, 6].flatMap((f) => { const q = !st.bid ? Math.max(1, have(f) + Math.floor(rest / 3)) : f > st.bid.f ? st.bid.q : st.bid.q + 1; return q > max ? [] : [{ q, f, p: p(q, f) }]; }).sort((a, b) => b.p - a.p || b.q - a.q);
+      if (!st.bid) return { q: opts[0].q, f: opts[0].f };
+      return !opts.length || 1 - p(st.bid.q, st.bid.f) > 0.35 + 0.65 * opts[0].p ? { call: true } : { q: opts[0].q, f: opts[0].f };
     } else if (st.lv === 0 && st.bid && Math.random() < 0.15) return { call: true };
     if (st.bid && (st.bid.q > est(st.bid.f) + 0.7 || st.bid.q >= st.dice.flat().length)) return { call: true };
     const f = [2, 3, 4, 5, 6].sort((a, b) => est(b) - est(a))[0];
@@ -139,8 +171,15 @@ const N = 7;
 const around = (p) => { const r = Math.floor(p / N), c = p % N, o = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if ((a || b) && r + a >= 0 && r + a < N && c + b >= 0 && c + b < N) o.push((r + a) * N + c + b); return o; };
 const free = (st, x) => !st.broken.includes(x) && !st.pos.includes(x);
 const iceMoves = (st, i) => around(st.pos[i]).filter((x) => free(st, x));
-// 앞으로 걸어서 닿을 수 있는 얼음의 수
-function reach(st, i) { const seen = new Set([st.pos[i]]), q = [st.pos[i]]; while (q.length) for (const x of around(q.pop())) if (!seen.has(x) && free(st, x)) { seen.add(x); q.push(x); } return seen.size; }
+// 내가 남보다 먼저 닿는 얼음 수 − 남이 먼저 닿는 얼음 수
+function land(st, i) {
+  const own = Array(N * N).fill(-1), shut = new Set([...st.broken, ...st.pos]); let q = st.pos.flatMap((p, k) => (p >= 0 ? [[p, k]] : [])), s = 0;
+  while (q.length) {
+    const nx = new Map(); for (const [p, k] of q) for (const x of around(p)) if (!shut.has(x) && own[x] < 0) nx.set(x, nx.has(x) && nx.get(x) !== k ? 9 : k);
+    q = []; for (const [x, k] of nx) { own[x] = k; if (k !== 9) { q.push([x, k]); s += k === i ? 1 : -1; } }
+  }
+  return s;
+}
 function iceTurn(st, from) {      // 다음 차례를 찾는다. 움직일 곳이 없는 사람은 탈락
   const n = st.pos.length; let i = from % n;
   while (st.pos.filter((p) => p >= 0).length > 1) {
@@ -160,15 +199,23 @@ const ice = turns({
   view: (st) => ({ phase: "play", turn: st.turn, pos: st.pos, broken: st.broken, last: st.lastBrk ?? null }),
   bot(st, i) {
     if (st.lv === 0 && Math.random() < 0.45) { const to = iceMoves(st, i), t = to[ri(0, to.length - 1)], s = { ...st, pos: st.pos.map((p, k) => (k === i ? t : p)) }, f = Array.from({ length: N * N }, (_, x) => x).filter((x) => free(s, x)); return { to: t, brk: f[ri(0, f.length - 1)] }; }
-    let best = null, bs = -1e9; const foes = st.pos.flatMap((p, k) => (p >= 0 && k !== i ? [k] : []));
+    let best = null, bs = -1e9; const foes = st.pos.flatMap((p, k) => (p >= 0 && k !== i ? [k] : [])), top = [];
     for (const to of iceMoves(st, i)) {
       const s2 = { ...st, pos: st.pos.map((p, k) => (k === i ? to : p)) };
       const cand = new Set(foes.flatMap((k) => iceMoves(s2, k))); if (!cand.size) cand.add(st.pos[i]);
       for (const brk of cand) {
         const s3 = { ...s2, broken: [...st.broken, brk] };
-        const v = iceMoves(s3, i).length - 1.3 * Math.min(...foes.map((k) => iceMoves(s3, k).length)) + (st.lv === 2 ? 0.25 * (reach(s3, i) - Math.max(...foes.map((k) => reach(s3, k)))) : 0) + Math.random() * 0.5;
+        let v = iceMoves(s3, i).length - 1.3 * Math.min(...foes.map((k) => iceMoves(s3, k).length)); if (st.lv === 2) { top.push([v + 0.6 * land(s3, i), to, brk, s3]); continue; }
+        v += Math.random() * 0.5;
         if (v > bs) { bs = v; best = { to, brk }; }
       }
+    }
+    if (st.lv === 2) for (const [v0, to, brk, s3] of top.sort((a, b) => b[0] - a[0]).slice(0, 10)) {   // 어려움: 좋아 보이는 수마다 다음 상대의 가장 아픈 대답까지 본다
+      let foe = i; do foe = (foe + 1) % st.pos.length; while (st.pos[foe] < 0);
+      let worst = foe === i ? 0 : iceMoves(s3, foe).length ? 1e9 : 50;
+      for (const t2 of iceMoves(s3, foe)) { const s4 = { ...s3, pos: s3.pos.map((p, k) => (k === foe ? t2 : p)) }; for (const b2 of iceMoves(s4, i)) { const s5 = { ...s4, broken: [...s4.broken, b2] }, m = iceMoves(s5, i).length; worst = Math.min(worst, m ? m - iceMoves(s5, foe).length + 0.6 * land(s5, i) : -50); } }
+      if (worst === 1e9) worst = 20;
+      const v = worst + 0.3 * v0 + Math.random() * 0.3; if (v > bs) { bs = v; best = { to, brk }; }
     }
     return best;
   },

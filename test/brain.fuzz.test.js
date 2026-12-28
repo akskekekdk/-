@@ -59,7 +59,7 @@ for (let t = 0; t < 400; t++) {
     if (room.s.phase === "lobby") { room.message([...room.ws.keys()][0], { t: "start" }); ok(room.s.phase !== "lobby", "다시 시작"); }
     const id = ids[R(ids.length)];
     if (R(25) === 0) out(id); else if (!room.ws.has(id) && R(3) === 0 && room.s.people.length < 12) inn(id);
-    if (R(120) === 0) { const old = room; room = new Brain(ctx); room.s = { ...old.s, ...saved }; room.ws = old.ws; }   // 서버 재시작 복원
+    if (R(120) === 0) { const old = room; seen.length = 0; room = new Brain(ctx); room.s = { ...old.s, ...saved }; room.ws = old.ws; }   // 서버 재시작 복원(예약해 둔 작업은 재시작과 함께 사라진다)
     const s = room.s;
     ok(s.phase === "over" || s.phase === "lobby" || (s.endsAt && alarm), g.id + " 타이머 없음 → 멈춤 " + s.phase);
     if (s.phase === "intro" && room.ws.has(id)) room.message(id, { t: "ready" });
