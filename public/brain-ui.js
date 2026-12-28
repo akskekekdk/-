@@ -93,14 +93,14 @@ const wake = () => { if (!room || document.hidden || Date.now() - heard < 5000) 
 document.addEventListener("visibilitychange", wake); addEventListener("online", wake);
 function home() { $("#gdlg").close(); net(false); busy = 0; delete document.body.dataset.kind; const w = ws; ws = null; room = null; st = null; drawn = ""; w?.close(); history.replaceState(null, "", "/brain"); $("#room").style.display = "none"; $("#home").style.display = "block"; }
 $("#back").onclick = () => { if (!st || st.phase === "lobby" || st.phase === "over" || st.seat < 0 || confirm("게임이 진행 중이에요. 나갈까요?")) home(); };
-$("#stop").onclick = () => { if (st?.phase !== "play" || confirm("게임을 끝내고 대기실로 돌아갈까요?")) send({ t: "stop" }); };
+$("#stop").onclick = () => { const phase = st?.phase; if (phase !== "play" || confirm("게임을 끝내고 대기실로 돌아갈까요?")) send({ t: "stop", phase }); };
 $("#link").onclick = async () => { const u = location.origin + "/brain?room=" + room; try { await navigator.clipboard.writeText(u); toast("링크를 복사했어요"); } catch { prompt("링크를 복사하세요", u); } };
 
 function render() {
   const g = META[st.game], v = st.v;
   $("#title").textContent = `${g.icon} ${g.name}`; $("#rnd").textContent = v?.round && st.phase === "play" ? (v.rounds ? `${v.round}/${v.rounds}` : `${v.round}라운드`) : "";
   $("#stop").style.display = st.host && st.phase !== "lobby" ? "" : "none";
-  $("#people").innerHTML = st.players.map((p, i) => `<div class="p ${p.me ? "me" : ""} ${p.online ? "" : "off"}" ${g.kind === "board" && st.phase !== "lobby" ? `style="border-left-color:var(--s${i})"` : ""}><span class="n">${p.host ? "👑 " : p.bot ? "🤖 " : ""}${esc(p.name)}</span>${st.phase === "play" ? `<i>${p.wait ? "생각 중" : v.phase === "play" && g.kind === "race" ? "완료" : ""}</i>` : ""}${st.phase === "intro" ? `<i>${p.ready ? "✅ 준비" : "읽는 중"}</i>` : ""}${st.v ? `<b>${p.score}</b>` : ""}</div>`).join("") + (st.watchers ? `<div class="mut">관전 ${st.watchers}명</div>` : "");
+  $("#people").innerHTML = st.players.map((p, i) => `<div class="p ${p.me ? "me" : ""} ${p.online ? "" : "off"}" ${g.kind === "board" && st.phase !== "lobby" ? `style="border-left-color:var(--s${i})"` : ""}><span class="n">${p.host ? "👑 " : p.bot ? "🤖 " : ""}${esc(p.name)}</span>${st.phase === "play" ? `<i>${!p.online ? "자리 비움" : p.wait ? "생각 중" : v.phase === "play" && g.kind === "race" ? "완료" : ""}</i>` : ""}${st.phase === "intro" ? `<i>${p.ready ? "✅ 준비" : "읽는 중"}</i>` : ""}${st.v ? `<b>${p.score}</b>` : ""}</div>`).join("") + (st.watchers ? `<div class="mut">관전 ${st.watchers}명</div>` : "");
   document.body.dataset.kind = g.kind; sounds(v);
   const sig = JSON.stringify([st.phase, st.game, st.level, st.phase === "intro" && st.players, st.host, st.seat, v, st.phase === "lobby" && st.players.length, st.phase === "over" && st.players]);
   const key = [st.game, st.phase, v?.phase, st.tick].join();
@@ -171,7 +171,7 @@ function over(el) {
   const title = s.length === 1 ? `최종 ${top}점` : win.length > 1 ? (win.length === s.length ? "무승부!" : `공동 1위: ${win.map((p) => esc(p.name)).join(", ")}`) : `${esc(win[0].name)} 승리!`, rank = (p) => 1 + s.filter((x) => x.score > p.score).length;
   const party = win.some((p) => p.me) && s.length > 1 || best.isNew && g.kind === "race";
   el.insertAdjacentHTML("afterbegin", `<div class="fin">${party ? `<div class="conf" aria-hidden="true">${Array.from({ length: 28 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${["#f2a900", "#4fb4ff", "#ff7bb0", "#63d68b"][i % 4]};animation-delay:${(i % 7) * 0.12}s"></i>`).join("")}</div>` : ""}<p class="title">${s.length > 1 && win.length === 1 ? "🏆 " : ""}${title}</p>${s.length > 1 ? `<ol class="podium">${s.map((p) => `<li class="${p.me ? "me" : ""}"><span>${["🥇", "🥈", "🥉"][rank(p) - 1] || rank(p)}</span><b>${esc(p.name)}</b><em>${p.score}</em></li>`).join("")}</ol>` : ""}${extra}${st.host ? '<div class="row c"><button id="again" class="acc">한 판 더</button><button id="lob">대기실로</button></div>' : '<p class="mut">방장이 다음 판을 고르고 있어요.</p>'}</div><p class="mut">마지막 화면</p>`);
-  if (st.host) { $("#again").onclick = () => send({ t: "start", skip: true }); $("#lob").onclick = () => send({ t: "stop" }); }
+  if (st.host) { $("#again").onclick = () => send({ t: "start", skip: true }); $("#lob").onclick = () => send({ t: "stop", phase: "over" }); }
 }
 let span = [0, 1];
 setInterval(() => {

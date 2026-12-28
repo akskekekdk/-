@@ -5,7 +5,7 @@ import { clean, cleanName } from "./text.js";
 
 export const ENGINE = { ...RACE, ...TABLE };
 const META = Object.assign(Object.create(null), Object.fromEntries(GAMES.map((g) => [g.id, g])));   // "constructor" 같은 이름이 게임으로 통하지 않게 프로토타입을 뺀다
-const INTRO_MS = 120000, COUNT_MS = 3200, GRACE_MS = 6000, AWAY_MS = 60000, EMPTY_MS = 600000;
+const INTRO_MS = 120000, COUNT_MS = 3200, GRACE_MS = 6000, AWAY_MS = 60000, EMPTY_MS = 600000, AUTO_MS = 15000;
 const MAX_ROOM = 12;               // 관전자 포함
 const BOT_NAMES = ["봇 하나", "봇 두리", "봇 세찬", "봇 네모", "봇 다솜", "봇 여울", "봇 일곱"];
 const log = (ev, o = {}) => console.log(JSON.stringify({ ev: "brain." + ev, ...o }));
@@ -19,6 +19,7 @@ export class Brain {
     this.s = { open: false, emptyAt: 0, game: "blocks", level: 1, phase: "lobby", people: [], seats: [], ready: [], st: null, endsAt: 0, tick: -1 };
     this.ws = new Map();           // 사람 id -> WebSocket (id 는 다른 참가자에게 보내지 않는다)
     this.botTimer = null;
+    this.awayTimer = null; this.bornAt = Date.now();
     this.offAt = new Map();        // 사람 id -> 끊긴 시각
     ctx.blockConcurrencyWhile(async () => { const s = await ctx.storage.get("state"); if (!s) return;
       this.s = { level: 1, ready: [], ...s };
@@ -87,7 +88,7 @@ export class Brain {
     if (s.phase === "lobby" || !s.seats.some((x) => x.id === id)) s.people = s.people.filter((p) => p.id !== id);
     this.offAt.set(id, Date.now());
     if (!this.ws.size) { s.emptyAt = Date.now(); this.alarmSet(); }
-    this.persist(); this.push();
+    this.persist(); this.push(); this.away();
     if (s.phase === "intro") setTimeout(() => this.checkReady(), GRACE_MS + 20);   // 새로고침·순간 끊김이면 돌아올 시간을 준다
   }
 
@@ -110,6 +111,7 @@ export class Brain {
     else if (m.t === "level" && this.idle() && [0, 1, 2].includes(m.level)) { s.level = m.level; this.persist(); this.push(); }
     else if (m.t === "start" && this.idle()) this.start(!!m.skip);
     else if (m.t === "go" && s.phase === "intro") this.count();
+    else if (m.t === "stop" && m.phase != null && m.phase !== s.phase) return;   // 확인 창을 띄운 사이 게임이 끝났으면 결과 화면을 지우지 않는다
     else if (m.t === "stop" && s.phase !== "lobby") { s.phase = "lobby"; s.st = null; s.endsAt = 0; this.tidy(); this.after(); }
   }
 
@@ -178,7 +180,21 @@ export class Brain {
     this.after();
   }
 
+  // 나간 지 15초가 넘은 사람만 남았으면 제한시간까지 기다리지 않고 시간이 다 된 것으로 처리한다
+  away() {
+    clearTimeout(this.awayTimer);
+    const s = this.s; if (s.phase !== "play" || !this.ws.size) return;
+    const wait = ENGINE[s.game].pending(s.st).map((i) => s.seats[i]);
+    if (!wait.length || wait.some((x) => x.bot || this.ws.has(x.id))) return;
+    const at = Math.max(...wait.map((x) => (this.offAt.get(x.id) ?? this.bornAt) + AUTO_MS)), tick = s.st.tick;
+    this.awayTimer = setTimeout(() => {
+      if (s !== this.s || s.phase !== "play" || s.st.tick !== tick || !this.ws.size) return;
+      ENGINE[s.game].timeout(s.st); this.after();
+    }, Math.max(900, at - Date.now()));
+  }
+
   bots() {
+    this.away();
     clearTimeout(this.botTimer);
     const s = this.s; if (s.phase !== "play") return;
     const e = ENGINE[s.game], who = () => e.pending(s.st).filter((i) => s.seats[i].bot);

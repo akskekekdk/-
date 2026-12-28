@@ -102,7 +102,9 @@ export class Jan {
       return null;
     }
     if (existing?.ws && existing.ws !== ws) { try { existing.ws.close(1000, "replaced"); } catch {} }
-    const p = existing || { id, pub: newPub(), total: 0, timeSum: 0, cur: { found: [], wrong: 0, lastHit: 0 }, last: null, cap: 0, blur: 0, joinedAt: Date.now() };
+    // 늦게 온 사람: 놓친 라운드는 하나도 못 찾은 것으로 쳐서(시간 합계 = 제한시간), 동점일 때 처음부터 한 사람보다 앞서지 않게 한다
+    const missed = existing ? 0 : (this.s.scoredN || 0) * this.findMs;
+    const p = existing || { id, pub: newPub(), total: 0, timeSum: missed, lastTime: missed && this.s.phase === "result" && this.s.scored ? this.findMs : 0, cur: { found: [], wrong: 0, lastHit: 0 }, last: null, cap: 0, blur: 0, joinedAt: Date.now() };
     p.name = name; p.ws = ws; p.offlineAt = 0;
     this.players.set(id, p);
     log("join", { id: id.slice(0, 6), name, again: !!existing, phase: this.s.phase, online: this.online() });
@@ -155,7 +157,8 @@ export class Jan {
         if (!s.open) break;
         if (s.phase === "memorize" || s.phase === "find") { this.abort(); this.startRound(); log("redo"); }
         else if (s.phase === "result" && s.round > 0) {
-          for (const p of this.players.values()) { if (p.last) { p.total -= p.last.score; p.timeSum -= p.lastTime || 0; p.last = null; p.lastTime = 0; } }
+          for (const p of this.players.values()) { if (p.last) p.total -= p.last.score; p.timeSum -= p.lastTime || 0; p.last = null; p.lastTime = 0; }
+          if (s.scored) s.scoredN = Math.max(0, (s.scoredN || 0) - 1);
           s.round--; s.phase = "idle"; this.startRound(); log("redo.result");
         }
         break;
@@ -175,10 +178,10 @@ export class Jan {
         if (s.phase === "result") { s.phase = "final"; this.persist(); this.broadcast(); }
         break;
       case "reset":
-        s.round = 0; s.phase = "idle"; s.paused = false; this.af.clear(); s.orig = s.mod = s.diffs = null; s.endsAt = 0;
+        s.round = 0; s.scoredN = 0; s.phase = "idle"; s.paused = false; this.af.clear(); s.orig = s.mod = s.diffs = null; s.endsAt = 0;
         for (const [id, p] of this.players) {
           if (!p.ws) this.players.delete(id);
-          else { p.total = 0; p.timeSum = 0; p.last = null; p.cap = 0; p.blur = 0; p.cur = { found: [], wrong: 0, lastHit: 0 }; }
+          else { p.total = 0; p.timeSum = 0; p.last = null; p.lastTime = 0; p.cap = 0; p.blur = 0; p.cur = { found: [], wrong: 0, lastHit: 0 }; }
         }
         this.sendAll({ t: "scene", round: 0, kind: "none" });
         for (const p of this.players.values()) this.sendMine(p);
@@ -219,7 +222,7 @@ export class Jan {
       p.total += score; p.timeSum += add; p.lastTime = add;
       p.last = { found, wrong, score };
     }
-    s.scored = s.scoreOn; s.paused = false;
+    s.scored = s.scoreOn; s.paused = false; if (s.scoreOn) s.scoredN = (s.scoredN || 0) + 1;
     s.phase = "result"; s.endsAt = 0;
     log("round.end", { round: s.round, top: this.ranked().slice(0, 3).map((p) => [p.name, p.total]) });
     this.sendAll({ t: "reveal", round: s.round, orig: s.orig, mod: s.mod, diffs: s.diffs });
