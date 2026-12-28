@@ -91,7 +91,7 @@ function relink() { const w = ws; net(true); busy = 0; connect(); try { w.close(
 setInterval(() => { if (!room || !ws) return; const q = Date.now() - heard; if (q > 30000 && ws.readyState < 2) relink(); else if (q > 14000) ping(); }, 5000);
 const wake = () => { if (!room || document.hidden || Date.now() - heard < 5000) return; const w = ws, t = heard; ping(); setTimeout(() => { if (room && w === ws && heard === t && w.readyState < 2) relink(); }, 4000); };
 document.addEventListener("visibilitychange", wake); addEventListener("online", wake);
-function home() { $("#gdlg").close(); net(false); busy = 0; delete document.body.dataset.kind; const w = ws; ws = null; room = null; st = null; drawn = ""; w?.close(); history.replaceState(null, "", "/brain"); $("#room").style.display = "none"; $("#home").style.display = "block"; }
+function home() { $("#gdlg").close(); net(false); busy = 0; delete document.body.dataset.kind; const w = ws; ws = null; room = null; st = null; drawn = ""; if (w?.readyState === 1) w.send('{"t":"leave"}'); w?.close(); history.replaceState(null, "", "/brain"); $("#room").style.display = "none"; $("#home").style.display = "block"; }
 $("#back").onclick = () => { if (!st || st.phase === "lobby" || st.phase === "over" || st.seat < 0 || confirm("게임이 진행 중이에요. 나갈까요?")) home(); };
 $("#stop").onclick = () => { const phase = st?.phase; if (phase !== "play" || confirm("게임을 끝내고 대기실로 돌아갈까요?")) send({ t: "stop", phase }); };
 $("#link").onclick = async () => { const u = location.origin + "/brain?room=" + room; try { await navigator.clipboard.writeText(u); toast("링크를 복사했어요"); } catch { prompt("링크를 복사하세요", u); } };

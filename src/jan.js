@@ -35,7 +35,7 @@ export class Jan {
     ctx.blockConcurrencyWhile(async () => {
       const d = await ctx.storage.get("state");
       if (!d) return;
-      Object.assign(this.s, d.s);
+      Object.assign(this.s, d.s); this.af = new Set(d.af || []);
       for (const p of d.players) this.players.set(p.id, { ...p, pub: p.pub || newPub(), ws: null });
       log("restore", { phase: this.s.phase, round: this.s.round, players: this.players.size });
     });
@@ -43,7 +43,7 @@ export class Jan {
 
   persist() {
     this.ctx.storage.put("state", {
-      s: this.s,
+      s: this.s, af: [...this.af],
       players: [...this.players.values()].map(({ ws, lastClick, lastFlag, ...p }) => p),
     }).catch((e) => log("persist.err", { e: String(e) }));
   }
@@ -167,7 +167,7 @@ export class Jan {
         this.persist(); this.broadcast();
         break;
       case "start":
-        if (s.open && ["idle", "result", "final"].includes(s.phase) && s.round < s.total) this.startRound();
+        if (s.open && ["idle", "result", "final"].includes(s.phase) && s.round < s.total) { if (s.phase !== "idle") s.scoreOn = true; this.startRound(); }   // 점수 미반영은 "이번 라운드"에만 적용된다
         break;
       case "skip":
         if (s.phase === "memorize") this.toFind();
@@ -266,7 +266,7 @@ export class Jan {
       for (const g of s.diffs[i].regions) {
         if (Math.hypot(g.x - x, g.y - y) <= Math.max(g.r, 18) + HIT_TOL) {
           if (this.af.has(i)) { send({ t: "dup", idx: i }); return; }
-          this.af.add(i);
+          this.af.add(i); this.persist();
           send({ t: "hit", idx: i, found: this.af.size, regions: s.diffs[i].regions, note: s.diffs[i].note });
           return;
         }

@@ -17,12 +17,19 @@ function world(game) {
   return w.new();
 }
 const T = {
+  async "방장이 대기실에서 새로고침해도 방장이고, 정말 나가면 넘어간다"() {
+    const w = await world("vault"); ["a", "b", "c"].forEach((i) => w.in(i)); w.out("a"); await w.wait(2000); w.say("b", { t: "start" }); eq([w.see("b").host, w.r.s.phase], [false, "lobby"], "잠깐 비운 사이"); w.in("a"); eq([w.see("a").host, w.see("b").host], [true, false], "돌아온 방장");
+    w.out("a"); await w.wait(8100); eq([w.see("b").host, w.see("c").host], [true, false], "넘어감"); await w.boot(); w.in("c"); w.in("b"); eq([w.see("b").host, w.see("c").host], [true, false], "재시작 뒤 방장"); w.say("b", { t: "leave" }); eq([w.see("c").host, w.see("c").players.length], [true, 1], "나가기를 누르면 바로 넘어감");
+  },
+  async "관전자가 드나들어도 게임에 영향이 없고 다음 판에는 참가한다"() {
+    const w = await world("vault"); ["a", "b", "c"].forEach((i) => w.in(i)); w.say("a", { t: "start", skip: true }); await w.wait(4000); w.in("d"); eq([w.see("d").seat, w.see("a").watchers], [-1, 1], "관전"); w.say("d", { t: "act", a: { x: 1 } }); eq(w.r.s.st.ch, [null, null, null], "관전자의 행동"); w.out("d"); eq([w.see("a").watchers, w.see("a").phase], [0, "play"], "나감"); w.in("d"); w.say("a", { t: "stop" }); w.say("a", { t: "start", skip: true }); await w.wait(4000); eq(w.see("d").seat, 3, "다음 판 참가");
+  },
   async "내장 속성 이름은 게임으로 통하지 않는다"() {
     const w = await world("ice"); w.in("a"); for (const g of ["constructor", "__proto__", "toString", ["ice", "x"], null]) { w.say("a", { t: "pick", game: g }); eq(w.r.s.game, "ice", "바꾸기 " + g); }
     const n = await world("constructor"); eq(n.r.s.open, false, "방 만들기");
   },
   async "대기실에서 서버가 재시작돼도 유령 참가자가 남지 않고, 아무도 안 오면 닫힌다"() {
-    const w = await world("flags"); w.in("a"); w.in("b"); w.in("c"); await w.boot(); w.in("b");
+    const w = await world("flags"); w.in("a"); w.in("b"); w.in("c"); await w.boot(); w.in("b"); await w.wait(8100);
     eq(w.see("b").players.map((p) => p.name), ["b"], "대기실 명단"); eq(w.see("b").host, true, "남은 사람이 방장");
     await w.boot(); await w.wait(601000); eq(w.r.s.open, false, "재시작 뒤 빈 방 닫힘");
   },
@@ -51,7 +58,7 @@ const T = {
   },
   async "방장이 차례로 나가면 권한이 다음 사람에게만 넘어간다"() {
     const w = await world("vault"), ids = [..."abcde"]; ids.forEach((i) => w.in(i));
-    for (let k = 0; k < 4; k++) { for (const x of ids.slice(k + 1)) { const g = w.r.s.game; w.say(x, { t: "pick", game: "ice" }); w.say(x, { t: "level", level: 0 }); w.say(x, { t: "start" }); eq([w.r.s.game, w.r.s.level, w.r.s.phase], [g, 1, "lobby"], x + " 권한 없음"); } eq(ids.slice(k).filter((x) => w.see(x).host), [ids[k]], "방장 한 명"); w.out(ids[k]); }
+    for (let k = 0; k < 4; k++) { for (const x of ids.slice(k + 1)) { const g = w.r.s.game; w.say(x, { t: "pick", game: "ice" }); w.say(x, { t: "level", level: 0 }); w.say(x, { t: "start" }); eq([w.r.s.game, w.r.s.level, w.r.s.phase], [g, 1, "lobby"], x + " 권한 없음"); } eq(ids.slice(k).filter((x) => w.see(x).host), [ids[k]], "방장 한 명"); w.out(ids[k]); await w.wait(8100); }
     w.in("a"); eq([w.see("a").host, w.see("e").host], [false, true], "돌아온 옛 방장은 방장이 아니다");
   },
   async "진행 중에는 게임·난이도 변경과 재시작이 막히고, 중단 뒤에는 된다"() {

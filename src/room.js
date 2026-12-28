@@ -20,17 +20,18 @@ export class Room extends DurableObject {
     this.hostId = null;
     this.code = "";
     this.lastPub = "";
+    this.listed = null;       // 목록에 올라 있는 인원(모르면 null)
     this.emptyAt = 0;
     this.hostLeftAt = 0;
     this.pubOf = new Map();   // id -> 공개용 값. 명단에서 빠졌다 돌아와도 같은 값을 써야 채팅 기록의 "내 말"이 이어진다
-    this.chat = [];   // recent chat messages (memory only)
+    this.chat = [];   // recent chat messages
     this.hintOn = false; this.hintSet = false;   // 방을 만들 때 정하는 힌트방 옵션
     // survive Durable Object eviction (e.g. everyone refreshes at once)
     ctx.blockConcurrencyWhile(async () => {
       const d = await ctx.storage.get("state");
       if (!d) return;
       this.phase = d.phase; this.puzzle = d.puzzle; this.round = d.round;
-      this.startedAt = d.startedAt; this.hostId = d.hostId; this.code = d.code || ""; this.hintOn = !!d.hintOn; this.hintSet = !!d.hintSet;
+      this.startedAt = d.startedAt; this.hostId = d.hostId; this.code = d.code || ""; this.hintOn = !!d.hintOn; this.hintSet = !!d.hintSet; this.chat = d.chat || [];
       for (const p of d.players) this.players.set(p.id, { ...p, pub: this.pub(p.id, p.pub), ws: null, offlineAt: p.offlineAt || Date.now() });
       this.emptyAt = d.emptyAt || Date.now(); this.hostLeftAt = Date.now();
       this.persist(); this.scheduleAlarm();   // 비기 시작한 시각을 남겨야 다시 깨어나도 정리 시점이 밀리지 않는다
@@ -43,7 +44,7 @@ export class Room extends DurableObject {
   persist() {
     this.ctx.storage.put("state", {
       phase: this.phase, puzzle: this.puzzle, round: this.round, startedAt: this.startedAt,
-      hostId: this.hostId, code: this.code, emptyAt: this.emptyAt, hintOn: this.hintOn, hintSet: this.hintSet,
+      hostId: this.hostId, code: this.code, emptyAt: this.emptyAt, hintOn: this.hintOn, hintSet: this.hintSet, chat: this.chat,
       players: [...this.players.values()].map((p) => ({ id: p.id, pub: p.pub, name: p.name, lines: p.lines, solvedAt: p.solvedAt, joinedAt: p.joinedAt, offlineAt: p.offlineAt, gaveUp: !!p.gaveUp, hint: p.hint || null })),
     }).catch((e) => log("persist.err", { e: String(e) }));
   }
@@ -56,6 +57,7 @@ export class Room extends DurableObject {
     const online = [...this.players.values()].filter((p) => p.ws).length;
     let at = Infinity;
     if (!online) at = Math.min(at, this.emptyAt + GRACE_MS); else at = now + BEAT_MS;
+    if (!online && this.listed !== 0) at = Math.min(at, now + PRUNE_MS);   // 빈 방인데 목록에 아직 남아 있을 수 있다(재시작·갱신 실패)
     if (online && !this.players.get(this.hostId)?.ws) at = Math.min(at, this.hostLeftAt + HOST_GRACE_MS);
     for (const p of this.players.values()) if (!p.ws && p.solvedAt == null) at = Math.min(at, (p.offlineAt || now) + PRUNE_MS);
     if (at < Infinity) this.ctx.storage.setAlarm(Math.max(at, now + 500)).catch(() => {});
@@ -93,10 +95,12 @@ export class Room extends DurableObject {
     });
     if (body === this.lastPub) return;
     this.lastPub = body;
+    const fail = () => { if (this.lastPub === body) { this.lastPub = ""; this.listed = null; } };   // 다음 알람 때 다시 보낸다
+    this.listed = online;
     try {
       const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName("main"));
-      this.ctx.waitUntil(lobby.fetch("https://lobby/update", { method: "POST", body }).catch(() => {}));
-    } catch {}
+      this.ctx.waitUntil(lobby.fetch("https://lobby/update", { method: "POST", body }).then((r) => { if (r && r.ok === false) fail(); }, fail));
+    } catch { fail(); }
   }
 
   async fetch(request) {
@@ -195,6 +199,7 @@ export class Room extends DurableObject {
           const msg = { t: "chat", p: pub8(me), n: me.name, x: text, at: now };
           this.chat.push(msg);
           if (this.chat.length > 60) this.chat.shift();
+          this.persist();
           log("chat", { room: this.code, id: me.id.slice(0, 6), len: text.length, online: [...this.players.values()].filter((p) => p.ws).length });
           const out = JSON.stringify({ ...msg, k: clean(m.k, 12) });
           for (const pl of this.players.values()) { try { pl.ws?.send(forMe(pl, out)); } catch {} }

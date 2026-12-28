@@ -85,4 +85,11 @@ jan.adminMsg(adm, { t: "open", value: false }); eq(Z.closed, true, "kicked on cl
 // 저장/복원
 store.clear(); jan.persist(); await new Promise((r) => setTimeout(r, 10));
 const j2 = new Jan(ctx, {}); await new Promise((r) => setTimeout(r, 10)); eq(j2.players.size, jan.players.size, "restore players");
+// 재시작: 일시정지·남은 시간·찾은 곳(관리자 포함)이 그대로다. 점수 미반영은 그 라운드에만 적용된다
+{ const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`); };
+  const c = { ...ctx, storage: { ...ctx.storage } }; let sv = null; c.storage.get = async () => structuredClone(sv); c.storage.put = async (k, v) => { sv = structuredClone(v); }; c.storage.setAlarm = async () => {}; c.storage.deleteAlarm = async () => {};
+  const T0 = () => new Promise((r) => setTimeout(r, 10)); let j = new Jan(c, {}); await T0(); const A = mkws(), P = mkws(), go = (t, o = {}) => j.adminMsg(A, { t, ...o }), at = (i) => ({ x: j.s.diffs[i].regions[0].x, y: j.s.diffs[i].regions[0].y });
+  j.admins.add(A); go("open", { value: true }); go("config", { total: 9 }); const p = j.doJoin(P, "p", "피"); go("start"); go("skip"); j.click(p, at(0), () => {}); go("click", at(1)); go("pause"); const rem = j.s.remain; await T0();
+  j = new Jan(c, {}); await T0(); eq([j.s.paused, j.s.remain, j.s.phase, j.players.get("p").cur.found, [...j.af]], [true, rem, "find", [0], [1]], "재시작 복원"); const B = mkws(); j.admins.add(B); const go2 = (t, o = {}) => j.adminMsg(B, { t, ...o }), q = j.doJoin(mkws(), "p", "피");
+  go2("resume"); go2("skip"); eq(q.total, 1, "점수"); go2("start"); go2("scoring", { value: false }); go2("skip"); go2("pause"); go2("skip"); eq([q.total, j.s.paused, j.s.scored], [1, false, false], "미반영 라운드"); go2("redo"); eq([q.total, j.s.scoreOn], [1, false], "다시 해도 미반영"); go2("skip"); go2("skip"); go2("start"); eq(j.s.scoreOn, true, "다음 라운드는 다시 반영"); go2("abort"); eq([q.total, j.s.round], [1, 2], "중단"); }
 console.log("ok");

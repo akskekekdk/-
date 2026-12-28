@@ -5,7 +5,7 @@ import { clean, cleanName } from "./text.js";
 
 export const ENGINE = { ...RACE, ...TABLE };
 const META = Object.assign(Object.create(null), Object.fromEntries(GAMES.map((g) => [g.id, g])));   // "constructor" 같은 이름이 게임으로 통하지 않게 프로토타입을 뺀다
-const INTRO_MS = 120000, COUNT_MS = 3200, GRACE_MS = 6000, AWAY_MS = 60000, EMPTY_MS = 600000, AUTO_MS = 15000;
+const INTRO_MS = 120000, COUNT_MS = 3200, GRACE_MS = 6000, AWAY_MS = 60000, EMPTY_MS = 600000, AUTO_MS = 15000, HOST_MS = 8000;
 const MAX_ROOM = 12;               // 관전자 포함
 const BOT_NAMES = ["봇 하나", "봇 두리", "봇 세찬", "봇 네모", "봇 다솜", "봇 여울", "봇 일곱"];
 const log = (ev, o = {}) => console.log(JSON.stringify({ ev: "brain." + ev, ...o }));
@@ -16,10 +16,10 @@ export class Brain {
     this.ctx = ctx;
     this.pw = String(env.ADMIN_PW || "9537");   // 특별방과 같은 관리자 비밀번호
     this.tries = [];               // 비밀번호 오답 기록(문지기 인스턴스에서만 사용)
-    this.s = { open: false, emptyAt: 0, game: "blocks", level: 1, phase: "lobby", people: [], seats: [], ready: [], st: null, endsAt: 0, tick: -1 };
+    this.s = { open: false, emptyAt: 0, game: "blocks", level: 1, phase: "lobby", people: [], seats: [], ready: [], st: null, endsAt: 0, tick: -1, hostId: null };
     this.ws = new Map();           // 사람 id -> WebSocket (id 는 다른 참가자에게 보내지 않는다)
     this.botTimer = null;
-    this.awayTimer = null; this.bornAt = Date.now();
+    this.awayTimer = this.hostTimer = null; this.bornAt = Date.now();
     this.offAt = new Map();        // 사람 id -> 끊긴 시각
     ctx.blockConcurrencyWhile(async () => { const s = await ctx.storage.get("state"); if (!s) return;
       this.s = { level: 1, ready: [], ...s };
@@ -40,7 +40,7 @@ export class Brain {
 
   open(game) {
     const s = this.s; if (s.open || !META[game]) return false;
-    Object.assign(s, { open: true, emptyAt: Date.now(), game, level: 1, phase: "lobby", people: [], seats: [], ready: [], st: null, endsAt: 0, tick: -1 });
+    Object.assign(s, { open: true, emptyAt: Date.now(), game, level: 1, phase: "lobby", people: [], seats: [], ready: [], st: null, endsAt: 0, tick: -1, hostId: null });
     log("open", { game }); this.alarmSet(); this.persist();
     return true;
   }
@@ -92,10 +92,21 @@ export class Brain {
     if (s.phase === "intro") setTimeout(() => this.checkReady(), GRACE_MS + 20);   // 새로고침·순간 끊김이면 돌아올 시간을 준다
   }
 
-  host() { return (this.s.people.find((p) => this.ws.has(p.id)) || this.s.people[0])?.id; }
+  // 방장이 새로고침하거나 잠깐 끊겨도 8초 동안은 방장 자리를 비워 두고, 그 뒤에 접속해 있는 다음 사람에게 넘긴다
+  hostFree() { return (this.offAt.get(this.s.hostId) ?? this.bornAt) + HOST_MS; }
+  host() {
+    const s = this.s;
+    if (s.hostId && (this.ws.has(s.hostId) || Date.now() < this.hostFree())) return s.hostId;
+    const next = s.people.find((p) => this.ws.has(p.id)); if (next) s.hostId = next.id;
+    return (next || s.people[0])?.id;
+  }
 
   message(id, m) {
     const s = this.s, host = this.host() === id;
+    if (m.t === "leave") {       // 나가기를 직접 눌렀으면 기다리지 않고 방장을 넘긴다
+      const w = this.ws.get(id); this.ws.delete(id); if (s.hostId === id) s.hostId = null; this.left(id);
+      try { w.close(1000, "left"); } catch {} return;
+    }
     if (m.t === "act") {
       const i = s.phase === "play" ? s.seats.findIndex((x) => x.id === id) : -1;
       if (i < 0) return;
@@ -211,7 +222,9 @@ export class Brain {
   send(id, o) { try { this.ws.get(id)?.send(JSON.stringify(o)); } catch {} }
 
   push() {
-    const s = this.s, host = this.host(), on = s.phase !== "lobby", live = !!s.st && on, e = ENGINE[s.game];
+    const s = this.s, host = this.host();
+    if (host && !this.ws.has(host) && this.ws.size) { clearTimeout(this.hostTimer); this.hostTimer = setTimeout(() => { this.push(); this.persist(); }, Math.max(0, this.hostFree() - Date.now()) + 20); }
+    const on = s.phase !== "lobby", live = !!s.st && on, e = ENGINE[s.game];
     const wait = s.phase === "play" ? e.pending(s.st) : [];
     const list = on ? s.seats : s.people;
     for (const id of this.ws.keys()) {
