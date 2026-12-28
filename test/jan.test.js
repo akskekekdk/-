@@ -17,6 +17,8 @@ const A = mkws(), B = mkws();
 jan.s.open = true;
 const pa = jan.doJoin(A, "a", "가"), pb = jan.doJoin(B, "b", "나");
 const cl = (p, ws, x, y) => { p.lastClick = 0; jan.click(p, { x, y }, (o) => ws.msgs.push(o)); };
+{ const w = () => ({ m: [], send(x) { this.m.push(JSON.parse(x)); }, close() {} }), ok1 = (pw, ip) => { const x = w(); jan.tryAdmin(x, pw, ip); jan.admins.delete(x); return x.m[0].ok; };
+  for (let i = 0; i < 6; i++) ok1("no", "9.9.9.9"); eq(ok1(jan.pw, "9.9.9.9"), false, "많이 틀린 주소는 잠시 막힘"); eq(ok1(jan.pw, "1.1.1.1"), true, "다른 주소의 관리자는 들어올 수 있음"); jan.badAt = []; }
 jan.adminMsg(adm, { t: "config", total: 2 });
 jan.s.open = false;
 jan.adminMsg(adm, { t: "start" }); eq(jan.s.phase, "idle", "start before open is ignored");

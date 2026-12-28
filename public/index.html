@@ -437,10 +437,15 @@ $("#chatForm").onsubmit = (e) => {
 const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 $("#copy").onclick = () => { navigator.clipboard?.writeText(location.href); flash("링크 복사됨!"); };
 $("#start").onclick = async () => {
+  const was = st?.round;
   const busy = st?.phase === "playing" ? st.players.filter((p) => p.id !== pid && p.online && p.solvedAt == null).length : 0;
   if (busy && !(await ask(`아직 푸는 중인 사람이 ${busy}명 있어요.\n새 문제를 시작할까요?`, "새 문제"))) return;
-  send({ t: "start", size: selSize });
+  send({ t: "start", size: selSize, round: was });
 };
+
+// 이 문제에 대한 확인 창: 그사이 문제가 바뀌면 창을 닫고 없던 일로 한다
+let asking = false;
+async function askRound(text, yes) { const r = round; asking = true; const y = await ask(text, yes); asking = false; return y && r === round; }
 
 function setTool(t) {
   tool = t;
@@ -469,7 +474,7 @@ function redo() {
 $("#tUndo").onclick = undo;
 $("#tReset").onclick = async () => {
   if (!puzzle || locked()) return;
-  if (Object.keys(marks).length && !(await ask("모든 선과 ✕ 표시를\n지울까요?", "전체 지우기"))) return;
+  if (Object.keys(marks).length && !(await askRound("모든 선과 ✕ 표시를\n지울까요?", "전체 지우기"))) return;
   dbg("clear-all", { before: mcount() });
   marks = {}; applyHint(); undoStack.length = 0; redoStack.length = 0; changed(false);
 };
@@ -500,8 +505,8 @@ $("#tHint").onclick = () => {
 };
 $("#tGive").onclick = async () => {
   if (!puzzle || locked() || st?.phase !== "playing") return;
-  if (!(await ask("포기하고 정답을 볼까요?\n(순위에는 기록되지 않아요)", "포기하기"))) return;
-  dbg("giveup"); send({ t: "giveup" });
+  if (!(await askRound("포기하고 정답을 볼까요?\n(순위에는 기록되지 않아요)", "포기하기"))) return;
+  dbg("giveup"); send({ t: "giveup", round });
 };
 function updateMode() { $("#mode").textContent = `방 ${room || ""}` + (puzzle ? ` · ${puzzle.w}×${puzzle.h}` : ""); }
 
@@ -515,6 +520,7 @@ function onState(m) {
   $("#start").textContent = m.phase === "lobby" ? "게임 시작" : "새 문제";
   if (m.phase === "playing" && m.round !== round) {
     const before = mcount(), oldRound = round;
+    if (asking) $("#dlgNo").click();
     round = m.round; puzzle = m.puzzle; marks = {}; undoStack.length = 0; redoStack.length = 0; wasSolved = false; gaveUp = false; answerEdges = null; lastLines = -1; hintInfo = null; hintPick = false; hintHover = null; hintLock.clear(); drag = null;
     // same round after a page refresh: bring back this player's board
     try {
@@ -531,7 +537,7 @@ function onState(m) {
   // keep the server's line count in sync (e.g. after the server restarted and lost it)
   if (m.phase === "playing" && puzzle && me && me.solvedAt == null && !gaveUp) {
     const ml = Object.values(marks).filter((v) => v === 1).length;
-    if (me.lines !== ml && Date.now() - lastSyncAt > 1500) { lastLines = ml; lastSyncAt = Date.now(); send({ t: "progress", lines: ml }); dbg("lines.resync", { server: me.lines, mine: ml }); }
+    if (me.lines !== ml && Date.now() - lastSyncAt > 1500) { lastLines = ml; lastSyncAt = Date.now(); send({ t: "progress", round, lines: ml }); dbg("lines.resync", { server: me.lines, mine: ml }); }
     if (Date.now() - lastSubmitAt > 3000 && isSolved()) submit();   // 끊긴 사이에 완성했으면 다시 붙은 뒤 제출한다
   }
   if (me?.solvedAt != null && !wasSolved) { wasSolved = true; flash("🎉 정답! " + fmt(me.solvedAt)); }
@@ -733,7 +739,7 @@ function hit(x, y, tol) {
 }
 
 let lastLines = -1, lastSubmitAt = 0;
-function submit() { if (!ws || ws.readyState !== 1) return; lastSubmitAt = Date.now(); send({ t: "submit", auto: true, edges: Object.entries(marks).filter(([, v]) => v === 1).map(([k]) => +k) }); }
+function submit() { if (!ws || ws.readyState !== 1) return; lastSubmitAt = Date.now(); send({ t: "submit", round, auto: true, edges: Object.entries(marks).filter(([, v]) => v === 1).map(([k]) => +k) }); }
 function saveLocal() {
   try { const j = JSON.stringify({ room, startedAt: st?.startedAt, marks, undo: undoStack }); sessionStorage.setItem("slSave", j); localStorage.setItem("slSaveL", j); } catch {}
 }
@@ -743,7 +749,7 @@ function changed(checkSolve) {
   saveLocal();
   $("#tUndo").disabled = !undoStack.length;
   const lines = Object.values(marks).filter((v) => v === 1).length;
-  if (lines !== lastLines) { lastLines = lines; lastSyncAt = Date.now(); send({ t: "progress", lines }); }
+  if (lines !== lastLines) { lastLines = lines; lastSyncAt = Date.now(); send({ t: "progress", round, lines }); }
   if (checkSolve && isSolved()) submit();
 }
 
@@ -768,7 +774,7 @@ cv.addEventListener("pointermove", (ev) => { if (hintPick && puzzle) { hintHover
 cv.addEventListener("pointerdown", (ev) => {
   if (!ev.isPrimary || !puzzle || st?.phase !== "playing" || locked()) return;     // 두 번째 손가락은 무시한다
   if (drag) endDrag();
-  if (hintPick) { ev.preventDefault(); const b = hintAt(ev); hintHover = b; send({ t: "hint", r: b.r, c: b.c }); return; }
+  if (hintPick) { ev.preventDefault(); const b = hintAt(ev); hintHover = b; send({ t: "hint", round, r: b.r, c: b.c }); return; }
   const rect = cv.getBoundingClientRect();
   const id = hit(ev.clientX - rect.left, ev.clientY - rect.top, 0.6);
   if (id == null || hintLock.has(id)) return;

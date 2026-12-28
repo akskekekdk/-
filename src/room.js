@@ -107,6 +107,7 @@ export class Room extends DurableObject {
     let me = null;
 
     server.addEventListener("message", (ev) => {
+      if (typeof ev.data !== "string" || ev.data.length > 20000) return;
       let m;
       try { m = JSON.parse(ev.data); } catch { return; }
       if (!m || typeof m !== "object") return;
@@ -140,6 +141,8 @@ export class Room extends DurableObject {
         if (me.gaveUp && this.phase === "playing" && this.puzzle?.solution) server.send(JSON.stringify({ t: "answer", round: this.round, edges: this.puzzle.solution }));
         return;
       }
+      // 확인 창을 띄워 둔 사이나 연타 중에 문제가 바뀌었으면, 지난 문제를 두고 한 행동은 버린다(round 를 보내지 않는 옛 화면은 그대로 받는다)
+      if (m.round != null && num(m.round) !== this.round) return;
       switch (m.t) {
         case "giveup":
           if (this.phase !== "playing" || me.solvedAt != null) return;

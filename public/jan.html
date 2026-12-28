@@ -256,6 +256,7 @@ const phaseOf = () => st?.phase || "idle";
 const protectedPhase = () => sceneKind === "orig" || sceneKind === "mod";
 function onState() {
   if (!st) return;
+  if (asking && asking !== stage()) $("#dlgNo").click();
   const ph = phaseOf();
   const names = { idle: "대기 중", memorize: "👀 기억하세요", find: "🔎 찾아보세요", result: "정답 공개", final: "🏆 최종 순위" };
   $("#phase").textContent = !st.open ? "아직 열리지 않았어요" : (st.round ? `${st.round}/${st.total}라운드 · ` : `총 ${st.total}라운드 · `) + names[ph];
@@ -483,12 +484,16 @@ $("#back").onclick = async () => { if (await ask("특별방에서 나갈까요?"
 $("#aOpen").onclick = () => send({ t: "open", value: !st.open });
 $("#aCfg").onclick = () => send({ t: "config", total: $("#aTotal").value });
 $("#aStart").onclick = () => send({ t: "start" });
-$("#aSkip").onclick = async () => { if (await ask("현재 단계를 건너뛸까요?", "건너뛰기")) send({ t: "skip" }); };
-$("#aAbort").onclick = async () => { if (await ask("이번 라운드를 중단할까요?\n(점수는 기록되지 않아요)", "중단")) send({ t: "abort" }); };
+// 확인을 거치는 관리자 행동: 창을 연 순간의 라운드·단계를 함께 보내고, 그사이 단계가 바뀌면 창을 닫는다
+let asking = "";
+const stage = () => `${st?.round}|${phaseOf()}`;
+async function confirmAct(t, text, yes) { const at = { round: st.round, phase: phaseOf() }; asking = stage(); const y = await ask(text, yes); asking = ""; if (y) send({ t, ...at }); }
+$("#aSkip").onclick = () => confirmAct("skip", "현재 단계를 건너뛸까요?", "건너뛰기");
+$("#aAbort").onclick = () => confirmAct("abort", "이번 라운드를 중단할까요?\n(점수는 기록되지 않아요)", "중단");
 $("#aPause").onclick = () => send({ t: st.paused ? "resume" : "pause" });
 $("#aPeek").onclick = () => send({ t: peeking ? "peekoff" : "peek" });
 $("#aScore").onclick = () => send({ t: "scoring", value: !st.scoreOn });
-$("#aRedo").onclick = async () => { if (await ask("이번 라운드를 처음부터 다시 할까요?\n(새 그림으로 바뀌고, 이미 반영된 이번 라운드 점수는 취소돼요)", "다시 하기")) send({ t: "redo" }); };
+$("#aRedo").onclick = () => confirmAct("redo", "이번 라운드를 처음부터 다시 할까요?\n(새 그림으로 바뀌고, 이미 반영된 이번 라운드 점수는 취소돼요)", "다시 하기");
 $("#aFinal").onclick = () => send({ t: "final" });
 $("#aReset").onclick = async () => { if (await ask("모든 점수와 라운드를 초기화할까요?", "초기화")) send({ t: "reset" }); };
 

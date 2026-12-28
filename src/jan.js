@@ -51,6 +51,7 @@ export class Jan {
   online() { return [...this.players.values()].filter((p) => p.ws).length; }
 
   async fetch(request) {
+    const ip = request.headers.get("cf-connecting-ip") || "";
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     server.accept();
@@ -58,11 +59,12 @@ export class Jan {
     const send = (o) => { try { server.send(JSON.stringify(o)); } catch {} };
 
     server.addEventListener("message", (ev) => {
+      if (typeof ev.data !== "string" || ev.data.length > 20000) return;
       let m;
       try { m = JSON.parse(ev.data); } catch { return; }
       if (!m || typeof m !== "object") return;
       if (m.t === "ping") { send({ t: "pong" }); return; }
-      if (m.t === "admin") { this.tryAdmin(server, m.pw); return; }
+      if (m.t === "admin") { this.tryAdmin(server, m.pw, ip); return; }
       if (this.admins.has(server)) { this.adminMsg(server, m); return; }
       if (!me) {
         if (m.t !== "join") return;
@@ -111,12 +113,13 @@ export class Jan {
     return p;
   }
 
-  tryAdmin(ws, pw) {
+  // 오답 제한은 접속 주소마다 따로 센다. 남이 계속 틀려도 관리자가 못 들어오는 일이 없게
+  tryAdmin(ws, pw, ip = "") {
     const now = Date.now();
-    this.badAt = this.badAt.filter((t) => now - t < 60000);
+    this.badAt = this.badAt.filter((t) => now - t.at < 60000);
     const send = (o) => { try { ws.send(JSON.stringify(o)); } catch {} };
-    if (this.badAt.length >= 5) { send({ t: "admin", ok: false, msg: "시도가 너무 많아요. 잠시 후 다시 해 주세요." }); return; }
-    if (str(pw) !== this.pw) { this.badAt.push(now); log("admin.bad"); send({ t: "admin", ok: false, msg: "비밀번호가 틀렸어요" }); return; }
+    if (this.badAt.filter((t) => t.ip === ip).length >= 5) { send({ t: "admin", ok: false, msg: "시도가 너무 많아요. 잠시 후 다시 해 주세요." }); return; }
+    if (str(pw) !== this.pw) { this.badAt.push({ ip, at: now }); log("admin.bad"); send({ t: "admin", ok: false, msg: "비밀번호가 틀렸어요" }); return; }
     this.admins.add(ws);
     log("admin.ok");
     send({ t: "admin", ok: true });
@@ -126,6 +129,8 @@ export class Jan {
 
   adminMsg(ws, m) {
     const s = this.s;
+    // 확인 창을 띄워 둔 사이 단계가 바뀌었거나 다른 관리자가 먼저 눌렀으면 무시한다
+    if ((m.phase != null && m.phase !== s.phase) || (m.round != null && m.round !== s.round)) return;
     switch (m.t) {
       case "open":
         s.open = !!m.value;
