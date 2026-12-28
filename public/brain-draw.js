@@ -1,7 +1,7 @@
 // 게임별 화면. DRAW[id](el, v, c): v = 서버가 보내 준 내 시점, c.L = 이번 단계 동안만 유지되는 입력 상태
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const on = (el, sel, f) => el.querySelectorAll(sel).forEach((b) => (b.onclick = () => f(b.dataset, b)));
-const rgb = ["#f2a900", "#4fb4ff", "#ff7bb0", "#63d68b", "#b98cff", "#ff7f50"];
+const rgb = ["#f2a900", "#4fb4ff", "#ff7bb0", "#63d68b", "#e9f3fa", "#fa1e46"];   // 색각 이상이어도 서로 구별되는 여섯 색
 const grid = (n, cells, cls = "") => `<div class="grid ${cls}" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${cells.join("")}</div>`;
 const cell = (i, cls, txt, dis, label) => `<button class="cell ${cls}" data-i="${i}" aria-label="${label || `${i + 1}번 칸`}" ${dis ? "disabled" : ""}>${txt}</button>`;
 

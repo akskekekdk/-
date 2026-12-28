@@ -115,12 +115,23 @@ const choiceSubmit = (st, me, a, sp) => {
   return { done: true, pts: i === st.key.i ? good(sp) : st.key.near?.includes(i) ? 30 : 0, fb: { i, ok: i === st.key.i } };
 };
 // 5. 한가운데 색
+// 사람 눈에 느껴지는 색 차이(CIE94). 약 2.3 아래는 나란히 두어도 구별하기 어렵다
+export function colorGap(p, q) {
+  const lab = (c) => {
+    const [r, g, b] = c.map((x) => ((x /= 255) <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)), f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    return [116 * y - 16, 500 * (f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505) - y), 200 * (y - f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089))];
+  };
+  const [L1, a1, b1] = lab(p), [L2, a2, b2] = lab(q), C1 = Math.hypot(a1, b1), dC = C1 - Math.hypot(a2, b2), dH2 = Math.max(0, (a1 - a2) ** 2 + (b1 - b2) ** 2 - dC * dC);
+  return Math.sqrt((L1 - L2) ** 2 + (dC / (1 + 0.045 * C1)) ** 2 + dH2 / (1 + 0.015 * C1) ** 2);
+}
 function genMid(round, lv) {
   const rnd = () => [ri(20, 235), ri(20, 235), ri(20, 235)];
   let a = rnd(), b = rnd();
   while (Math.hypot(...a.map((x, i) => x - b[i])) < 170) b = rnd();
   const d = [0.16, 0.13, 0.11, 0.09, 0.075, 0.06][round - 1] * [1.4, 1, 0.75][lv], ts = shuffle([-2, -1, 0, 1, 2]);
-  const mix = (t) => `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(",")})`;
+  const at = (t) => a.map((x, i) => Math.round(x + (b[i] - x) * t)), mix = (t) => `rgb(${at(t).join(",")})`;
+  if (Math.min(colorGap(at(0.5), at(0.5 - d)), colorGap(at(0.5), at(0.5 + d))) < 3.5) return genMid(round, lv);   // 눈으로 가릴 수 없는 문제는 버린다
   return { q: { a: mix(0), b: mix(1), opts: ts.map((k) => mix(0.5 + k * d)) }, key: { i: ts.indexOf(0), near: [ts.indexOf(-1), ts.indexOf(1)] } };
 }
 // 6. 숫자 과녁: 토큰 배열을 직접 해석한다(eval 사용 안 함)

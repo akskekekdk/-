@@ -2,7 +2,7 @@
 import { GAMES } from "../public/brain-meta.js";
 import { GUIDE } from "../public/brain-guide.js";
 import { ENGINE } from "../src/brain.js";
-import { evalTokens } from "../src/brain/race.js";
+import { evalTokens, colorGap } from "../src/brain/race.js";
 import { marchMoves } from "../src/brain/table.js";
 let now = Date.now(); Date.now = () => now;
 const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: 실제 ${JSON.stringify(a)} / 기대 ${JSON.stringify(b)}`); };
@@ -33,7 +33,7 @@ const T = {
     eq(new Set(Object.values(flagOf)).size, Object.keys(flagOf).length, "국기 그림이 같은 나라");
   },
   "한가운데 색: 정답이 실제 중간색이고 양옆 보기만 30점"() {
-    const rgb = (s) => s.match(/\d+/g).map(Number); each("midtone", 60, ({ q, key }) => { const a = rgb(q.a), b = rgb(q.b), d = q.opts.map((o) => Math.hypot(...rgb(o).map((x, i) => x - (a[i] + b[i]) / 2))), ord = [0, 1, 2, 3, 4].sort((x, y) => d[x] - d[y]); eq(key.i, ord[0], "중간색"); eq([...key.near].sort(), ord.slice(1, 3).sort(), "바로 옆"); eq(new Set(q.opts).size, 5, "같은 보기"); });
+    const rgb = (s) => s.match(/\d+/g).map(Number); each("midtone", 60, ({ q, key }) => { const a = rgb(q.a), b = rgb(q.b), d = q.opts.map((o) => Math.hypot(...rgb(o).map((x, i) => x - (a[i] + b[i]) / 2))), ord = [0, 1, 2, 3, 4].sort((x, y) => d[x] - d[y]); eq(key.i, ord[0], "중간색"); eq([...key.near].sort(), ord.slice(1, 3).sort(), "바로 옆"); eq(new Set(q.opts).size, 5, "같은 보기"); for (const n of key.near) if (colorGap(rgb(q.opts[key.i]), rgb(q.opts[n])) < 3.5) throw new Error("눈으로 구별할 수 없는 보기"); });
   },
   "숫자 과녁: 자바스크립트 계산과 비교, 목표는 항상 만들 수 있다"() {
     for (let t = 0; t < 20000; t++) { const o = () => "+-*/"[R(4)], d = () => 1 + R(9), tk = [d()]; for (let k = 0; k < 3; k++) tk.push(o(), d()); if (R(2)) { const a = [0, 2, 4][R(3)], b = [2, 4, 6].filter((x) => x > a)[0]; tk.splice(b + 1, 0, ")"); tk.splice(a, 0, "("); } const v = Function("return " + tk.join(" "))(), w = evalTokens(tk); Number.isFinite(v) ? ok(w !== null && Math.abs(v - w) < 1e-9, tk.join("") + " " + v + " " + w) : eq(w, null, "0으로 나누기"); }

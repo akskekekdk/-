@@ -60,7 +60,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;box-s
 #dlg{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:100}
 #dlg .box{background:#10151b;border:1px solid var(--line);border-radius:14px;padding:22px;width:min(92vw,340px);text-align:center}
 #dlg p{margin:0 0 14px;line-height:1.6}
-#ver{position:fixed;left:10px;bottom:6px;font-size:11px;color:#5d6377}
+#ver{position:fixed;left:10px;bottom:6px;font-size:11px;color:#8b93a6}
 #cvWrap.zoomed{overflow:auto;align-items:flex-start;justify-content:flex-start;-webkit-overflow-scrolling:touch}
 #cvWrap.zoomed #cvBox{width:240%;max-width:none;max-height:none;flex:none}
 #top b{white-space:nowrap}
@@ -120,6 +120,8 @@ canvas{border-radius:2px}
 .pl.me{background:#1b1a12;box-shadow:none;border-left-color:var(--acc)}
 #phase{letter-spacing:1px}
 #adm{background:#0c1014}
+/* 좁은 화면: 버전 글자가 관리자 버튼·명단과 겹치지 않게 맨 아래에 자리를 비운다 */
+@media(max-width:820px){#side{position:relative;z-index:6;margin-bottom:24px}}
 /* 눕힌 폰: 그림과 명단을 나란히 두고 그림이 한 화면에 들어오게 한다 */
 @media(max-height:500px) and (orientation:landscape){#body{flex-direction:row}#side{width:190px;height:auto;border-top:0;border-left:1px solid #202730;overflow:auto}#top{padding:4px 10px}#stageBox{padding:4px 8px;gap:3px}#cvBox{max-width:calc((100dvh - 84px) * 1.5)}#veil{padding:8px;line-height:1.4}}
 </style>
@@ -189,7 +191,7 @@ function connect() {
   closed = false; heard = Date.now();
   const w = ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws-jan");
   ws.onopen = () => {
-    retry = 0;
+    retry = 0; ping();
     if (isAdmin) w.send(JSON.stringify({ t: "admin", pw: adminPw }));
     else w.send(JSON.stringify({ t: "join", id: pid, name: nick }));
   };
@@ -204,9 +206,11 @@ function connect() {
 }
 // 끊겼다는 신호 없이 멈춘 연결(와이파이 전환 등)도 알아채고 다시 붙는다
 let heard = 0;
+let pingAt = 0, lag = 0;            // 서버 소식이 오는 데 걸리는 시간(왕복의 절반). 남은 시간을 실제보다 길게 보여 주지 않게 한다
+const ping = () => { pingAt = Date.now(); send({ t: "ping" }); };
 const relink = () => { const w = ws; $("#hint").textContent = "연결이 끊겼어요. 다시 연결 중…"; connect(); try { w.close(); } catch {} };
-setInterval(() => { if (closed || !ws || ws.readyState > 1) return; const q = Date.now() - heard; if (q > 30000) relink(); else if (q > 14000) send({ t: "ping" }); }, 5000);
-const wake = () => { if (closed || !ws || document.hidden || Date.now() - heard < 5000) return; const w = ws, t = heard; send({ t: "ping" }); setTimeout(() => { if (!closed && w === ws && heard === t && w.readyState < 2) relink(); }, 4000); };
+setInterval(() => { if (closed || !ws || ws.readyState > 1) return; const q = Date.now() - heard; if (q > 30000) relink(); else if (q > 14000) ping(); }, 5000);
+const wake = () => { if (closed || !ws || document.hidden || Date.now() - heard < 5000) return; const w = ws, t = heard; ping(); setTimeout(() => { if (!closed && w === ws && heard === t && w.readyState < 2) relink(); }, 4000); };
 document.addEventListener("visibilitychange", wake); addEventListener("online", wake);
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function leave() {
@@ -231,7 +235,8 @@ function onMsg(m) {
     enterApp(); return;
   }
   if (m.t === "hello") { enterApp(); return; }
-  if (m.t === "state") { st = m; offset = m.now - Date.now(); onState(); return; }
+  if (m.t === "state") { st = m; offset = m.now - Date.now() + lag; onState(); return; }
+  if (m.t === "pong") { const x = Math.min(2000, (Date.now() - pingAt) / 2); offset += x - lag; lag = x; return; }
   if (m.t === "adm") { adm = m; renderList(); return; }
   if (m.t === "scene") {
     peeking = false;

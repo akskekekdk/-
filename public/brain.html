@@ -87,6 +87,7 @@ dialog{background:#10151b;color:var(--txt);border:1px solid #39434f;border-radiu
 @media(prefers-reduced-motion:no-preference){.fresh .last .stone,.fresh .res{animation:pop .3s}.fresh .die:not(.s){animation:roll .45s ease-out}.fresh .cell.right{animation:pop .35s}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.conf{display:none}}
 @media(max-width:760px){#body{grid-template-columns:minmax(0,1fr);padding:10px}#people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#bar{gap:7px;padding:8px 10px}#stage{padding:14px 10px 20px;min-height:0}#rnd{margin-right:-4px}.pcard{width:40px;height:54px;font-size:18px}#bar b{font-size:14px}#link{display:none}#bar button{padding:8px 7px;font-size:12px}#rnd{font-size:12px;white-space:nowrap}.cards{grid-template-columns:1fr 1fr}.gcard{padding:10px}body{position:relative}#ver{position:absolute}}
+#stage input{max-width:100%}
 /* 좁은 폰: 제목을 윗줄에 따로 두어 잘리지 않게 한다 */
 @media(max-width:400px){#bar{flex-wrap:wrap;row-gap:4px}#bar b{order:-1;flex:0 0 100%;text-align:center}#stage .row>button.big{padding:10px 11px}#stage .row{gap:6px}.codebox{gap:9px;padding:9px 10px}.codebox b{font-size:20px;letter-spacing:2px}}
 </style>

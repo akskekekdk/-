@@ -62,19 +62,21 @@ function enter(code) {
   $("#home").style.display = "none"; $("#room").style.display = "block"; $("#stage").innerHTML = '<p class="mut">연결 중…</p>';
   connect();
 }
+let pingAt = 0, lag = 0;            // 서버 소식이 오는 데 걸리는 시간(왕복의 절반). 남은 시간을 실제보다 길게 보여 주지 않게 한다
 let heard = 0;                       // 마지막으로 서버 소식을 들은 시각
 const net = (on) => ($("#net").style.display = on ? "block" : "none");
 function connect() {
   heard = Date.now();
   const mine = room, w = (ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws-brain?room=${mine}`));
-  w.onopen = () => w.send(JSON.stringify({ t: "join", id: pid, name: $("#name").value.trim() }));
+  w.onopen = () => { ping(); w.send(JSON.stringify({ t: "join", id: pid, name: $("#name").value.trim() })); };
   w.onmessage = (e) => {
     if (w !== ws) return;                        // 떠난 방의 늦은 소식은 버린다
     const m = JSON.parse(e.data); heard = Date.now(); if (m.t !== "pong") busy = 0;
-    if (m.t === "err") toast(m.msg);
+    if (m.t === "pong") { const x = Math.min(2000, (heard - pingAt) / 2); offset += x - lag; lag = x; }
+    else if (m.t === "err") toast(m.msg);
     else if (m.t === "closed") { room = null; toast("열려 있지 않은 방이에요. 관리자가 방을 만들어야 들어갈 수 있어요."); home(); }
     else if (m.t === "full") { room = null; toast("방이 가득 찼어요"); home(); }
-    else if (m.t === "state") { retry = 0; net(false); st = m; offset = m.now - Date.now(); render(); }
+    else if (m.t === "state") { retry = 0; net(false); st = m; offset = m.now - Date.now() + lag; render(); }
   };
   w.onclose = (e) => {
     if (w !== ws || room !== mine) return;
@@ -84,7 +86,7 @@ function connect() {
   };
 }
 // 끊겼다는 신호 없이 멈춘 연결(와이파이 전환 등)도 알아채고 다시 붙는다
-const ping = () => { if (ws?.readyState === 1) ws.send('{"t":"ping"}'); };
+const ping = () => { if (ws?.readyState === 1) { pingAt = Date.now(); ws.send('{"t":"ping"}'); } };
 function relink() { const w = ws; net(true); busy = 0; connect(); try { w.close(); } catch {} }
 setInterval(() => { if (!room || !ws) return; const q = Date.now() - heard; if (q > 30000 && ws.readyState < 2) relink(); else if (q > 14000) ping(); }, 5000);
 const wake = () => { if (!room || document.hidden || Date.now() - heard < 5000) return; const w = ws, t = heard; ping(); setTimeout(() => { if (room && w === ws && heard === t && w.readyState < 2) relink(); }, 4000); };
